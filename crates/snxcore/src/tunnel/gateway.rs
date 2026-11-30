@@ -37,6 +37,7 @@ static GATEWAY_INFO_CACHE: LazyLock<Mutex<HashMap<String, Arc<OnceCell<GatewayIn
 const LONG_TIMEOUT: Duration = Duration::from_secs(600);
 const SHORT_TIMEOUT: Duration = Duration::from_secs(10);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const CLIENT_SETTINGS_TIMEOUT: Duration = Duration::from_secs(60);
 
 fn new_request_id() -> u32 {
     REQUEST_ID.fetch_add(1, Ordering::SeqCst)
@@ -387,7 +388,7 @@ impl GatewayConnector for CccGatewayConnector {
     async fn get_client_settings(&self, session_id: &SessionId) -> anyhow::Result<ClientSettingsResponse> {
         let req = self.new_client_settings_request(session_id);
 
-        match self.send_ccc_request(req, SHORT_TIMEOUT).await? {
+        match self.send_ccc_request(req, CLIENT_SETTINGS_TIMEOUT).await? {
             ResponseData::ClientSettings(data) => Ok(data),
             _ => Err(anyhow!(tr!("error-invalid-client-settings"))),
         }

@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - GUI settings: server information, including the list of login options, is cached on disk, so switching between profiles works when the server is unreachable. The "Fetch info" button refreshes the cached information.
 
+### Fixed
+
+- Increased network timeout to get client settings from the gateway from 10 to 60 seconds (#290).
+
 ## [6.7.0] - 2026-11-17
 
 ### Added
