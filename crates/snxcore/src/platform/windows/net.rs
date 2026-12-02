@@ -86,7 +86,7 @@ impl NetworkInterface for WindowsNetworkInterface {
                 AF_UNSPEC,
                 Some(route_change_callback),
                 std::ptr::null(),
-                false,
+                false.into(),
                 &mut handle,
             )
         };
@@ -132,7 +132,7 @@ impl NetworkInterface for WindowsNetworkInterface {
 
         iface.NlMtu = device_config.mtu as u32;
         iface.SitePrefixLength = 0;
-        iface.ForwardingEnabled = device_config.allow_forwarding;
+        iface.ForwardingEnabled = device_config.allow_forwarding.into();
 
         unsafe { SetIpInterfaceEntry(&mut iface) }
             .ok()

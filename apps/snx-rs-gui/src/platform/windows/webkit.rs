@@ -12,6 +12,10 @@ use webview2_com::{
     },
     NavigationCompletedEventHandler, ServerCertificateErrorDetectedEventHandler,
 };
+use webview2_windows::{
+    Win32::Foundation::{HWND as WvHWND, RECT as WvRECT},
+    core::{Interface, PCWSTR as WvPCWSTR},
+};
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
@@ -29,7 +33,7 @@ use windows::{
             },
         },
     },
-    core::{HSTRING, Interface, PCWSTR, w},
+    core::{HSTRING, PCWSTR, w},
 };
 
 const PASSWORD_TIMEOUT: Duration = Duration::from_secs(120);
@@ -146,7 +150,7 @@ fn create_webview(
 
     unsafe {
         GetClientRect(hwnd, &mut rc)?;
-        controller.SetBounds(rc)?;
+        controller.SetBounds(to_webview2_rect(rc))?;
         controller.SetIsVisible(true)?;
     }
 
@@ -161,9 +165,18 @@ fn create_webview(
     install_navigation_completed(&webview, state.clone())?;
 
     let url_w = HSTRING::from(url);
-    unsafe { webview.Navigate(PCWSTR(url_w.as_ptr())) }?;
+    unsafe { webview.Navigate(WvPCWSTR(url_w.as_ptr())) }?;
 
     Ok(())
+}
+
+fn to_webview2_rect(rc: RECT) -> WvRECT {
+    WvRECT {
+        left: rc.left,
+        top: rc.top,
+        right: rc.right,
+        bottom: rc.bottom,
+    }
 }
 
 fn wait_env(user_data_dir: &std::path::Path) -> anyhow::Result<ICoreWebView2Environment> {
@@ -175,8 +188,8 @@ fn wait_env(user_data_dir: &std::path::Path) -> anyhow::Result<ICoreWebView2Envi
     CreateCoreWebView2EnvironmentCompletedHandler::wait_for_async_operation(
         Box::new(move |handler| unsafe {
             CreateCoreWebView2EnvironmentWithOptions(
-                PCWSTR::null(),
-                PCWSTR(user_data_dir.as_ptr()),
+                WvPCWSTR::null(),
+                WvPCWSTR(user_data_dir.as_ptr()),
                 None::<&ICoreWebView2EnvironmentOptions>,
                 &handler,
             )
@@ -204,7 +217,7 @@ fn wait_controller(env: &ICoreWebView2Environment, hwnd: HWND) -> anyhow::Result
     CreateCoreWebView2ControllerCompletedHandler::wait_for_async_operation(
         Box::new(move |handler| unsafe {
             env_for_cb
-                .CreateCoreWebView2Controller(HWND(hwnd_raw as _), &handler)
+                .CreateCoreWebView2Controller(WvHWND(hwnd_raw as _), &handler)
                 .map_err(Into::into)
         }),
         Box::new(move |error_code, controller| {
@@ -262,7 +275,7 @@ fn install_navigation_completed(webview: &ICoreWebView2, state: Rc<WebKitState>)
             Ok(())
         }));
 
-        unsafe { webview.ExecuteScript(PCWSTR(script.as_ptr()), &result_handler) }?;
+        unsafe { webview.ExecuteScript(WvPCWSTR(script.as_ptr()), &result_handler) }?;
 
         Ok(())
     }));
@@ -303,7 +316,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                 if let Some(controller) = state.controller.borrow().as_ref() {
                     let mut rc = RECT::default();
                     if unsafe { GetClientRect(hwnd, &mut rc) }.is_ok() {
-                        let _ = unsafe { controller.SetBounds(rc) };
+                        let _ = unsafe { controller.SetBounds(to_webview2_rect(rc)) };
                     }
                 }
             }

@@ -84,7 +84,7 @@ objc2-web-kit = { version = "0.3", optional = true, features = [
 
 [target.'cfg(windows)'.dependencies]
 tray-icon = "0.27"
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Graphics_OpenGL",
@@ -96,8 +96,9 @@ windows = { version = "0.62", features = [
 ] }
 tauri-winrt-notification = "0.8"
 webview2-com = { version = "0.39", optional = true }
+webview2-windows = { package = "windows", version = "0.62", features = ["Win32_Foundation"], optional = true }
 winreg = "0.56"
-tempfile = "3"
+tempfile = { version = "3", optional = true }
 
 [dependencies.slint]
 version = "1"
@@ -114,5 +115,7 @@ mobile-access = [
     "dep:webkit6",
     "dep:gtk4",
     "dep:webview2-com",
+    "dep:webview2-windows",
+    "dep:tempfile",
     "dep:objc2-web-kit",
 ]
