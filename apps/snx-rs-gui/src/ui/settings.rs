@@ -663,10 +663,7 @@ fn refresh_auth_visibility(window: &SettingsWindow) {
     let is_mobile = factors.iter().any(|f| f == "mobile_access");
     let has_factors = !factors.is_empty();
 
-    let show_user_auth = !is_saml && !is_cert && !is_mobile && has_factors;
-    window.set_show_user_auth(show_user_auth);
-    // IKEv2 sends the user name before the browser login, and the gateway only passes traffic when it matches the IdP account.
-    window.set_show_user_name(show_user_auth || is_saml);
+    window.set_show_user_auth(!is_saml && !is_cert && !is_mobile && has_factors);
     window.set_show_cert_auth(is_cert);
     window.set_tunnel_type_enabled(!is_mobile);
     if is_mobile {
@@ -723,7 +720,6 @@ fn fetch_server_info(
         state.borrow_mut().auth_ids.clear();
         state.borrow_mut().auth_factors.clear();
         window.set_show_user_auth(false);
-        window.set_show_user_name(false);
         window.set_show_cert_auth(false);
         window.set_fetch_enabled(true);
         return;

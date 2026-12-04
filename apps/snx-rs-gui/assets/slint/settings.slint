@@ -43,7 +43,6 @@ export component SettingsWindow inherits Window {
     in property <bool> machine-cert-enabled: false;
     in property <bool> machine-cert-visible: true;
     in property <bool> show-user-auth: false;
-    in property <bool> show-user-name: false;
     in property <bool> show-cert-auth: false;
     in-out property <string> username;
     in-out property <string> password;
@@ -171,7 +170,6 @@ export component SettingsWindow inherits Window {
         root.machine-cert-changed();
     }
     changed show-user-auth => { self.height = max(self.preferred-height, root.min-height); }
-    changed show-user-name => { self.height = max(self.preferred-height, root.min-height); }
     changed show-cert-auth => { self.height = max(self.preferred-height, root.min-height); }
     changed machine-cert-visible => { self.height = max(self.preferred-height, root.min-height); }
 
@@ -453,8 +451,8 @@ export component SettingsWindow inherits Window {
                                         }
                                     }
 
-                                    if root.show-user-name: FormDivider { }
-                                    if root.show-user-name: FormStackRow {
+                                    if root.show-user-auth: FormDivider { }
+                                    if root.show-user-auth: FormStackRow {
                                         label: Tr.label-username;
                                         LineEdit {
                                             text <=> root.username;

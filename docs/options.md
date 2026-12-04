@@ -4,7 +4,7 @@
 |------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `server-name=<ip_or_address>[:port]`                 | VPN server to connect to, this is a required parameter. Optional port can be specified if different from 443.                                            |
 | `login-type=vpn_xxx`                                 | Authentication method, acquired from the server, this is a required parameter                                                                            |
-| `user-name=<username>`                               | User name to authenticate, not used for certificate authentication. With IKEv2 identity provider login it must match the IdP account exactly             |
+| `user-name=<username>`                               | User name to authenticate, not used for SAML or certificate authentication                                                                               |
 | `password=<pass>`                                    | Optional password in base64 encoding                                                                                                                     |
 | `password-factor=<1..N>`                             | Index of the password authentication factor which is used for keychain storage and for reading the password from config file. Default is 1 (first).      |
 | `cert-type=<cert_type>`                              | Enable certificate-based authentication using given type: pkcs8, pkcs11, pkcs12 (all platforms), system (Windows only)                                   |
