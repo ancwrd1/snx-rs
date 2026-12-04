@@ -1,0 +1,50 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Architectures: amd64 arm64
+Codename: stable
+Components: main
+Date: Fri, 04 Dec 2026 18:03:23 +0000
+Label: snx-rs
+Origin: snx-rs
+Suite: stable
+MD5Sum:
+ a6b5a9433eb6a053d67d11d99f19d1e4              142 Release
+ 68b29f954becfe84a27ec5f6eb2606bc              615 main/binary-amd64/Packages
+ ffd39f28261d58637b13d2f2cdac9304              465 main/binary-amd64/Packages.gz
+ 9829f0a8345882600af4f0eafa8ceda1              614 main/binary-arm64/Packages
+ 4d11ae4ef5df2ef230d4c53c994a562c              461 main/binary-arm64/Packages.gz
+SHA1:
+ 17478c18ca1a7dc7a64a8234f629d6a181f783a8              142 Release
+ 48ec21725baa597d6d9f12cab043bb20dd7f1a94              615 main/binary-amd64/Packages
+ d99d2cfe9bd31a2d1865e4885de00b9f3dd446e0              465 main/binary-amd64/Packages.gz
+ e03132cb1d0067b0e84d239121875cb8aefb26be              614 main/binary-arm64/Packages
+ bb2f31871792fc9ea791d84a45da3216eb39871a              461 main/binary-arm64/Packages.gz
+SHA256:
+ 1b67eb707850cc61f72194fb2586761474b1fb7a458c2609df953c6294307bcd              142 Release
+ af971b1b82691d1bfaf68bf67694d25680c92622ba04f309e9915a3c6a5092e3              615 main/binary-amd64/Packages
+ 1a887e6c5b67d82ffe019ab689c64c20da2b7193a8193fc12c0187f58a85b47a              465 main/binary-amd64/Packages.gz
+ 09f9d25fa67f002d4a970f6d13ac82fff90df900c3c01e02f07fcd650dafbee5              614 main/binary-arm64/Packages
+ 5a4b4e4f10e191580740c11cbb0a12085a1224c39f669660cdb8ae9253607103              461 main/binary-arm64/Packages.gz
+SHA512:
+ 8a1b7587164c48badefb5edf40b0260bff7a6de9291f24071f00e47a0b95b2b9816074a7d883f57432016b5d8031a155c80acd643952ee9f57d524545deae084              142 Release
+ fd43c9a0e48f812d155f57ed442e55c82d7df63b06e9aff8a005746f1b581c5ac84cc51e33e235ebf70318cea475518e6d7bde1caff2d2ec9c3f3c1b7f7f9e85              615 main/binary-amd64/Packages
+ 29c279132a925bae52097017ca7c8e23bd9479563fe6da844477b44b6cc21fa0b0e93d2df1b57c5d7c85d0f303e5e836bdc6b9c035fff596b0d320bb7b6e3ee4              465 main/binary-amd64/Packages.gz
+ 9459cf9ed1b149bd462684ea034a478329759e8eeba2a55dbb33ea41c04d6a0af0229df5c2913baf777803734231054da53894da9530c04fafabc7831b92451a              614 main/binary-arm64/Packages
+ 48e4140c5f927b9803fc92a99336f48396baaf4224fe13cc54746faed108e9dd74aa987090d33e37e64ec5e7903d95d8306a24441730bd68534c11af822a6953              461 main/binary-arm64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iQIzBAEBCgAdFiEEge5+hifLJuykbOZXK+BWKFHiZ3AFAmsTAGsACgkQK+BWKFHi
+Z3AOgw/+PiTUWGucwsdz9wqzr93WemmXQcB23awU7Eyolx71q27tgDA6cdfpiqMH
+D3M9V5WjdWTRcJl58TbLBX1WodAU3Y+2eKYE8irjGR11va2yWcJBBL0UoHTbYlCj
+PdCLWd1IQp1FeeaP3XmD0wJGwQjLF17mL/IBrocAE41YSVlcfcOPvh8856cyaAVy
+AqygB0C41Y6mIeFsUjqWgE3XwlZ/7nHCH1xsGm9QnouaGbMxFEU7P3Rg4khJSn8H
+nTaQ9j6VTk82bGWnh2ZJ2i7Fiht1XKzbcGqMdMIW7tswgWnjJE4uHGfl/myNVsIS
+v/XMFphMo+Vxsj2tMnjKOPP/H1ykB5D1ZpCnLKw0SKk9dsBjs21LVyGe0Ve1GnQT
+Gvd1JcIzQ595WIaLHPmRDXCr7g3EKdgyt0zjU9+8hgZ0k/tXogLdXK/0N6Vj+U8p
+LevcyigIN347/YIdYjcVZuExLnapN+olxVRUEAgKK56U4+1xvat6jkNaS/mNBXTR
+XFrmoqAuemcagKOjxl+VvLWYP4e5+1Kq6jbeSOjMMT9IWQymIKVDEq3ERWoLVQes
+6VrE64b+lfDFrhxHG8zolW345Ohh5/lJIAPLsKEFz/Fn6WyVd8+gYkr2N3twvFNr
+dSTp8hjZYv5btfStwtZdQ5gVkZMetvlgp7AZg4eDs/735xa7pxw=
+=F062
+-----END PGP SIGNATURE-----
