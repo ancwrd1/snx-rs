@@ -8,9 +8,9 @@ use std::{
 };
 
 use anyhow::Context;
-use chrono::Local;
 use i18n::tr;
 use ipnet::Ipv4Net;
+use jiff::Timestamp;
 use tokio::{net::UdpSocket, sync::mpsc, time::MissedTickBehavior};
 use tracing::{debug, warn};
 
@@ -244,7 +244,7 @@ impl VpnTunnel for NativeIPsecTunnel {
         let ip_address = Ipv4Net::with_netmask(session.address, session.netmask)?;
 
         let info = ConnectionInfo {
-            since: Some(Local::now()),
+            since: Some(Timestamp::now()),
             server_name: self.params.server_name.clone(),
             username: self.session.username.clone().unwrap_or_default(),
             login_type: self.params.login_type.clone(),

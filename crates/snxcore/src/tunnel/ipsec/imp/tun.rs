@@ -9,7 +9,6 @@ use std::{
 
 use anyhow::{Context, anyhow};
 use bytes::{Bytes, BytesMut};
-use chrono::Local;
 use futures::{
     SinkExt, StreamExt,
     channel::mpsc::{Receiver, Sender},
@@ -18,6 +17,7 @@ use futures::{
 use i18n::tr;
 use ipnet::Ipv4Net;
 use isakmp::esp::{EspCodec, EspEncapType};
+use jiff::Timestamp;
 use tokio::time::MissedTickBehavior;
 use tracing::{debug, error, warn};
 
@@ -357,7 +357,7 @@ impl TunIPsecTunnel {
         let mut ip_address = Ipv4Net::with_netmask(session.address, session.netmask)?;
 
         let info = ConnectionInfo {
-            since: Some(Local::now()),
+            since: Some(Timestamp::now()),
             server_name: self.params.server_name.clone(),
             username: self.session.username.clone().unwrap_or_default(),
             login_type: self.params.login_type.clone(),

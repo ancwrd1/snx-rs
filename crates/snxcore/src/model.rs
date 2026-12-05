@@ -1,12 +1,12 @@
 use std::{borrow::Cow, fmt, net::Ipv4Addr, path::PathBuf, sync::Arc, time::Duration};
 
-use chrono::{DateTime, Local};
 use ipnet::Ipv4Net;
 use isakmp::{
     crypto::{CipherType, DigestType, IcvLength},
     model::EspCryptMaterial,
 };
 use itertools::Itertools;
+use jiff::{Timestamp, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -53,7 +53,7 @@ pub struct IPsecSession {
     pub transport_type: TransportType,
     pub address_lifetime: Duration,
     pub ike_lifetime: Duration,
-    pub ike_timestamp: DateTime<Local>,
+    pub ike_timestamp: Timestamp,
 }
 
 impl Default for IPsecSession {
@@ -72,7 +72,7 @@ impl Default for IPsecSession {
             transport_type: TransportType::default(),
             address_lifetime: Duration::default(),
             ike_lifetime: Duration::default(),
-            ike_timestamp: Local::now(),
+            ike_timestamp: Timestamp::now(),
         }
     }
 }
@@ -283,7 +283,7 @@ pub struct IkeState {
     pub initiator_spi: u64,
     pub responder_spi: u64,
     pub lifetime: Duration,
-    pub timestamp: DateTime<Local>,
+    pub timestamp: Timestamp,
     pub esp_in: EspState,
     pub esp_out: EspState,
 }
@@ -294,8 +294,8 @@ impl IkeState {
             ("info-ike-initiator-spi", format!("{:016x}", self.initiator_spi)),
             ("info-ike-responder-spi", format!("{:016x}", self.responder_spi)),
             ("info-ike-lifetime", self.lifetime.as_secs().to_string()),
-            ("info-ike-timestamp", self.timestamp.to_rfc3339()),
-            ("info-ike-expiration", (self.timestamp + self.lifetime).to_rfc3339()),
+            ("info-ike-timestamp", to_local_rfc3339(self.timestamp)),
+            ("info-ike-expiration", to_local_rfc3339(self.timestamp + self.lifetime)),
             ("info-esp-spi-in", format!("{:08x}", self.esp_in.spi)),
             ("info-esp-spi-out", format!("{:08x}", self.esp_out.spi)),
             ("info-esp-encryption-in", self.esp_in.enc_algorithm.to_string()),
@@ -315,7 +315,7 @@ impl IkeState {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct ConnectionInfo {
-    pub since: Option<DateTime<Local>>,
+    pub since: Option<Timestamp>,
     pub server_name: String,
     pub username: String,
     pub login_type: String,
@@ -353,7 +353,7 @@ impl ConnectionInfo {
             (
                 "info-connected-since",
                 if let Some(ref since) = self.since {
-                    since.format("%Y-%m-%d %H:%M:%S").to_string()
+                    to_local_string(*since)
                 } else {
                     String::new()
                 },
@@ -469,7 +469,7 @@ impl fmt::Display for ConnectionStatus {
                     "{}",
                     i18n::tr!(
                         "connection-status-connected-since",
-                        since = info.since.unwrap_or_default().format("%Y-%m-%d %H:%M:%S").to_string()
+                        since = to_local_string(info.since.unwrap_or_default())
                     )
                 )
             }
@@ -546,4 +546,16 @@ pub enum CacheType {
     Persistent(PathBuf),
     /// Read uncached from the network, store cached in the persistent storage
     Writethrough(PathBuf),
+}
+
+fn to_local_string(timestamp: Timestamp) -> String {
+    timestamp
+        .to_zoned_datetime(TimeZone::system())
+        .strftime("%Y-%m-%d %H:%M:%S")
+        .to_string()
+}
+
+fn to_local_rfc3339(timestamp: Timestamp) -> String {
+    let offset = TimeZone::system().to_offset(timestamp);
+    timestamp.display_with_offset(offset).to_string()
 }

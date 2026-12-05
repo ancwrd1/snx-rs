@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, net::Ipv4Addr, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
-use chrono::Local;
+use jiff::Timestamp;
 use snxcore::{
     browser::BrowserController,
     controller::{ServiceCommand, ServiceController},
@@ -196,7 +196,7 @@ impl VpnTunnel for MockTunnel {
         event_sender: Sender<TunnelEvent>,
     ) -> anyhow::Result<()> {
         let info = ConnectionInfo {
-            since: Some(Local::now()),
+            since: Some(Timestamp::now()),
             server_name: self.params.server_name.clone(),
             username: USERNAME.to_string(),
             login_type: self.params.login_type.clone(),

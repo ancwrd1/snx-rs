@@ -2,9 +2,9 @@
 
 use std::{sync::Arc, time::Duration};
 
-use chrono::Local;
 use clap::{CommandFactory, Parser};
 use i18n::tr;
+use jiff::Timestamp;
 use snxcore::{
     controller::{ServiceCommand, ServiceController},
     model::{
@@ -272,7 +272,7 @@ async fn status_poll(
         if !ike_expiry_shown
             && let Ok(ref status) = status
             && let Some(ike_state) = as_ike_state(status)
-            && ike_state.timestamp + ike_state.lifetime - IKE_SA_EXPIRY_THRESHOLD <= Local::now()
+            && ike_state.timestamp + ike_state.lifetime - IKE_SA_EXPIRY_THRESHOLD <= Timestamp::now()
         {
             ike_expiry_shown = true;
 

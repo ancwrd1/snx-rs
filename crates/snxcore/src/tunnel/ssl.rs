@@ -8,7 +8,6 @@ use std::{
 };
 
 use anyhow::{Context, anyhow};
-use chrono::Local;
 use codec::{SlimPacketType, SlimProtocolCodec};
 use futures::{
     SinkExt, StreamExt, TryStreamExt,
@@ -17,6 +16,7 @@ use futures::{
 };
 use i18n::tr;
 use ipnet::Ipv4Net;
+use jiff::Timestamp;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_native_tls::{
     native_tls,
@@ -423,7 +423,7 @@ impl VpnTunnel for SslTunnel {
         });
 
         let info = ConnectionInfo {
-            since: Some(Local::now()),
+            since: Some(Timestamp::now()),
             server_name: self.params.server_name.clone(),
             username: self.session.username.clone().unwrap_or_default(),
             login_type: self.params.login_type.clone(),

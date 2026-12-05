@@ -8,7 +8,6 @@ use anyhow::{Context, anyhow};
 use async_trait::async_trait;
 use byteorder::{BigEndian, ReadBytesExt};
 use bytes::{Buf, Bytes};
-use chrono::{Local, TimeZone};
 use i18n::tr;
 use ipnet::Ipv4Net;
 use isakmp::{
@@ -21,6 +20,7 @@ use isakmp::{
     session::{IsakmpSession, OfficeMode, SessionType},
     transport::{TcptDataType, TcptTransport},
 };
+use jiff::Timestamp;
 use tokio::{net::UdpSocket, sync::mpsc::Sender};
 use tracing::{debug, info, trace, warn};
 
@@ -436,7 +436,7 @@ impl Ikev1TunnelConnector {
         }
 
         // check for IKE SA expiration and disconnect if needed
-        if self.ipsec_session.ike_timestamp + self.ipsec_session.ike_lifetime <= Local::now() {
+        if self.ipsec_session.ike_timestamp + self.ipsec_session.ike_lifetime <= Timestamp::now() {
             info!("IKE SA expired, disconnecting tunnel");
             let _ = self.delete_session().await;
             let _ = self.terminate_tunnel(true).await;
@@ -544,10 +544,8 @@ impl Ikev1TunnelConnector {
         let office_mode = self.load_ike_session()?;
 
         self.ipsec_session.ike_lifetime = self.service.session().lifetime();
-        self.ipsec_session.ike_timestamp = Local
-            .timestamp_opt(self.service.session().timestamp() as i64, 0)
-            .single()
-            .unwrap_or_else(Local::now);
+        self.ipsec_session.ike_timestamp =
+            Timestamp::from_second(self.service.session().timestamp() as i64).unwrap_or_else(|_| Timestamp::now());
         self.ipsec_session.initiator_spi = self.service.session().initiator_spi();
         self.ipsec_session.responder_spi = self.service.session().responder_spi();
 
@@ -605,10 +603,8 @@ impl TunnelConnector for Ikev1TunnelConnector {
         self.service.do_key_exchange(my_address, self.gateway_address).await?;
 
         self.ipsec_session.ike_lifetime = self.service.session().lifetime();
-        self.ipsec_session.ike_timestamp = Local
-            .timestamp_opt(self.service.session().timestamp() as i64, 0)
-            .single()
-            .unwrap_or_else(Local::now);
+        self.ipsec_session.ike_timestamp =
+            Timestamp::from_second(self.service.session().timestamp() as i64).unwrap_or_else(|_| Timestamp::now());
         self.ipsec_session.initiator_spi = self.service.session().initiator_spi();
         self.ipsec_session.responder_spi = self.service.session().responder_spi();
 

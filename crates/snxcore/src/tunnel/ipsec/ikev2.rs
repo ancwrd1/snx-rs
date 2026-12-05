@@ -7,7 +7,6 @@ use std::{
 use anyhow::{Context, anyhow};
 use async_trait::async_trait;
 use bytes::Bytes;
-use chrono::{Local, TimeZone};
 use i18n::tr;
 use isakmp::{
     ikev2::{
@@ -20,6 +19,7 @@ use isakmp::{
     session::{IsakmpSession, OfficeMode, SessionType},
     transport::{IsakmpTransport, TcptDataType, TcptTransport, UdpTransport},
 };
+use jiff::Timestamp;
 use tokio::{net::UdpSocket, sync::mpsc::Sender};
 use tracing::{debug, info, trace, warn};
 
@@ -337,10 +337,8 @@ impl Ikev2TunnelConnector {
         self.last_address_renewal = Some(SystemTime::now());
         self.ipsec_session.ike_lifetime = ike_lifetime;
         self.last_rekey = Some(SystemTime::now());
-        self.ipsec_session.ike_timestamp = Local
-            .timestamp_opt(self.session.timestamp() as i64, 0)
-            .single()
-            .unwrap_or_else(Local::now);
+        self.ipsec_session.ike_timestamp =
+            Timestamp::from_second(self.session.timestamp() as i64).unwrap_or_else(|_| Timestamp::now());
         // The gateway's own lease, far shorter than the IKE SA: the captured
         // one is 15 minutes against 8 hours, and it is renewed on its own
         // schedule in `renew_address_lease`.
@@ -416,7 +414,7 @@ impl Ikev2TunnelConnector {
             return Ok(());
         }
 
-        if self.ipsec_session.ike_timestamp + self.ipsec_session.ike_lifetime <= Local::now() {
+        if self.ipsec_session.ike_timestamp + self.ipsec_session.ike_lifetime <= Timestamp::now() {
             info!("IKE SA expired, disconnecting tunnel");
             let _ = self.terminate_tunnel(true).await;
             return Ok(());
@@ -546,10 +544,8 @@ impl Ikev2TunnelConnector {
         self.ipsec_session.initiator_spi = self.session.initiator_spi();
         self.ipsec_session.responder_spi = self.session.responder_spi();
         self.ipsec_session.ike_lifetime = self.session.lifetime();
-        self.ipsec_session.ike_timestamp = Local
-            .timestamp_opt(self.session.timestamp() as i64, 0)
-            .single()
-            .unwrap_or_else(Local::now);
+        self.ipsec_session.ike_timestamp =
+            Timestamp::from_second(self.session.timestamp() as i64).unwrap_or_else(|_| Timestamp::now());
         self.ipsec_session.address = office_mode.ip_address;
         self.ipsec_session.netmask = office_mode.netmask;
         self.ipsec_session.dns = office_mode.dns;
