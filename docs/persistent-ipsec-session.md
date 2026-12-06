@@ -5,3 +5,6 @@ it will then attempt to automatically reconnect the tunnel without authenticatio
 for example, setting `ike-lifetime` to 604800 will keep the session for 7 days.
 
 Note that most IPsec servers have shorter IKE duration configured, so it may be terminated earlier.
+
+With IKEv2 the lifetime is not negotiated: when the gateway announces one, it replaces `ike-lifetime`, which then only
+applies to gateways that announce none.

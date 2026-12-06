@@ -326,12 +326,7 @@ impl Ikev2TunnelConnector {
         self.ipsec_session.dns = office_mode.dns;
         self.ipsec_session.domains = office_mode.domains;
 
-        // N(AUTH_LIFETIME) is the *IKE* SA's; the child SA has no negotiated
-        // lifetime of its own and is rekeyed on our own schedule.
-        let ike_lifetime = match self.session.lifetime() {
-            lifetime if lifetime.is_zero() => self.params.ike_lifetime,
-            lifetime => lifetime,
-        };
+        let ike_lifetime = self.ike_lifetime();
 
         self.ipsec_session.lifetime = DEFAULT_ESP_LIFETIME;
         self.last_address_renewal = Some(SystemTime::now());
@@ -499,6 +494,15 @@ impl Ikev2TunnelConnector {
         }
     }
 
+    fn ike_lifetime(&self) -> Duration {
+        // N(AUTH_LIFETIME) is the *IKE* SA's; the child SA has no negotiated
+        // lifetime of its own and is rekeyed on our own schedule.
+        match self.session.lifetime() {
+            lifetime if lifetime.is_zero() => self.params.ike_lifetime,
+            lifetime => lifetime,
+        }
+    }
+
     fn store(&self) -> SessionStore {
         // its own table: the blob is IKEv2's format, and a profile that switches
         // version must not be handed the other's bytes
@@ -543,9 +547,15 @@ impl Ikev2TunnelConnector {
 
         self.ipsec_session.initiator_spi = self.session.initiator_spi();
         self.ipsec_session.responder_spi = self.session.responder_spi();
-        self.ipsec_session.ike_lifetime = self.session.lifetime();
+        self.ipsec_session.ike_lifetime = self.ike_lifetime();
         self.ipsec_session.ike_timestamp =
             Timestamp::from_second(self.session.timestamp() as i64).unwrap_or_else(|_| Timestamp::now());
+
+        anyhow::ensure!(
+            self.ipsec_session.ike_timestamp + self.ipsec_session.ike_lifetime > Timestamp::now(),
+            "Saved IKE session has expired"
+        );
+
         self.ipsec_session.address = office_mode.ip_address;
         self.ipsec_session.netmask = office_mode.netmask;
         self.ipsec_session.dns = office_mode.dns;
