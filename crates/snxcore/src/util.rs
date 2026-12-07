@@ -15,15 +15,11 @@ use crate::{
     platform::{Platform, PlatformAccess},
 };
 
-const XOR_TABLE: &[u8] = &[
-    45, 79, 68, 73, 70, 73, 69, 68, 38, 87, 48, 82, 79, 80, 69, 82, 84, 89, 51, 72, 69, 69, 84, 55, 73, 84, 72, 47, 43,
-    52, 72, 69, 51, 72, 69, 69, 84, 41, 36, 51, 63, 44, 36, 33, 48, 63, 33, 53, 63, 48, 50, 47, 48, 37, 50, 52, 41, 37,
-    51, 46, 53, 44, 44, 16, 38, 55, 63, 55, 48, 63, 47, 34, 42, 37, 35, 52, 51,
-];
+const TRANSLATE_TABLE: &[u8] = b"ModifiedFwPropertySheetWithOKTheSheetIDS_LDAP_AU_PROPERTIESNULL0FW_WP_OBJECTS";
 
 #[inline]
 fn translate_byte(i: usize, c: u8) -> u8 {
-    match (c % 255) ^ XOR_TABLE[i % XOR_TABLE.len()] {
+    match (c % 255) ^ (TRANSLATE_TABLE[i % TRANSLATE_TABLE.len()] - 32) {
         0 => 255,
         v => v,
     }
