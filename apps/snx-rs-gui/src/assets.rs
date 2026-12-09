@@ -30,7 +30,7 @@ fn render_pixmap(svg: &str, colors: &ThemeColors, size: u32) -> Option<tiny_skia
         .replace("#232629", colors.text)
         .replace(r#"opacity="0.3""#, &format!(r#"opacity="{}""#, colors.dim_opacity));
 
-    let tree = usvg::Tree::from_str(&themed, &usvg::Options::default()).ok()?;
+    let tree = usvg::Tree::from_str(&themed, &usvg::Options::default(), &usvg::Resolvers::default()).ok()?;
     let mut pixmap = tiny_skia::Pixmap::new(size, size)?;
 
     let svg_size = tree.size();

@@ -12,12 +12,11 @@ use isakmp::{
     ikev2::{
         message::Ikev2Message,
         model::EapType,
-        payload::Payload,
         service::{AuthPrompt, AuthResult, Ikev2AuthRequest, Ikev2Service, Ikev2Step, PeerRequest},
         session::Ikev2Session,
     },
     session::{IsakmpSession, OfficeMode, SessionType},
-    transport::{IsakmpTransport, TcptDataType, TcptTransport, UdpTransport},
+    transport::{IsakmpTransport, TcptDataType, TcptTransport},
 };
 use jiff::Timestamp;
 use tokio::{net::UdpSocket, sync::mpsc::Sender};
@@ -37,13 +36,14 @@ use crate::{
         ipsec::{
             DEFAULT_ESP_LIFETIME, ESP_LIFETIME_LEEWAY, SessionStore, auth,
             imp::{native::NativeIPsecTunnel, tcpt::TcptIPsecTunnel, udp::UdpIPsecTunnel},
-            natt::NattProber,
+            natt::{IkeSocket, NattProber},
         },
     },
     util,
 };
 
-// How long a rekey check waits for a request the gateway may have opened.
+// How long a rekey check waits for a request the gateway may have opened. Over UDP a request
+// wakes the connector as it arrives; over TCPT nothing reads the connection in between.
 const PEER_REQUEST_POLL: Duration = Duration::from_millis(200);
 
 fn is_transport_failure(error: &anyhow::Error) -> bool {
@@ -72,6 +72,7 @@ pub struct Ikev2TunnelConnector {
     last_address_renewal: Option<SystemTime>,
     command_sender: Option<Sender<TunnelCommand>>,
     esp_transport: TransportType,
+    ike_socket: Option<IkeSocket>,
     gateway_connector: Arc<dyn GatewayConnector + Send + Sync>,
 }
 
@@ -116,7 +117,7 @@ impl Ikev2TunnelConnector {
 
         debug!("ESP transport: {}", esp_transport);
 
-        let (service, session) = Self::new_service(&params, &info, esp_transport).await?;
+        let (service, session, ike_socket) = Self::new_service(&params, &info, esp_transport).await?;
 
         Ok(Self {
             params,
@@ -131,6 +132,7 @@ impl Ikev2TunnelConnector {
             last_address_renewal: None,
             command_sender: None,
             esp_transport,
+            ike_socket,
             gateway_connector,
         })
     }
@@ -139,32 +141,35 @@ impl Ikev2TunnelConnector {
         params: &TunnelParams,
         info: &GatewayInformation,
         esp_transport: TransportType,
-    ) -> anyhow::Result<(Ikev2Service, Ikev2Session)> {
+    ) -> anyhow::Result<(Ikev2Service, Ikev2Session, Option<IkeSocket>)> {
         let identity = auth::new_identity(params, info)?;
 
         let session = Ikev2Session::new(identity, SessionType::Initiator)?;
 
-        let transport: Box<dyn IsakmpTransport<Ikev2Message> + Send + Sync> = match esp_transport {
+        let (transport, ike_socket): (Box<dyn IsakmpTransport<Ikev2Message> + Send + Sync>, _) = match esp_transport {
             TransportType::Tcpt => {
                 let address = util::server_name_with_port(&params.server_name, info.connectivity_info.tcpt_port);
                 let tcpt_address = address.to_socket_addrs()?.next().context("No address!")?;
 
-                Box::new(TcptTransport::new(TcptDataType::Ike, tcpt_address, session.new_codec()))
+                (
+                    Box::new(TcptTransport::new(TcptDataType::Ike, tcpt_address, session.new_codec())),
+                    None,
+                )
             }
             _ => {
                 let address = util::server_name_with_port(&params.server_name, info.connectivity_info.natt_port);
                 let natt_address = address.to_socket_addrs()?.next().context("No address!")?;
 
-                let socket = UdpSocket::bind("0.0.0.0:0").await?;
-                socket.connect(natt_address).await?;
+                let (ike_socket, transport) =
+                    IkeSocket::connect(natt_address, esp_transport, session.new_codec()).await?;
 
-                Box::new(UdpTransport::new(Arc::new(socket), session.new_codec()))
+                (Box::new(transport), Some(ike_socket))
             }
         };
 
         let service = Ikev2Service::new(transport, session.clone())?;
 
-        Ok((service, session))
+        Ok((service, session, ike_socket))
     }
 
     async fn do_authenticate(&mut self, username: String) -> anyhow::Result<Arc<TunnelSession>> {
@@ -181,10 +186,11 @@ impl Ikev2TunnelConnector {
             warn!("IKE exchange over UDP failed: {}, retrying over TCPT", error);
 
             let info = self.gateway_connector.get_gateway_information().await?;
-            let (service, session) = Self::new_service(&self.params, &info, TransportType::Tcpt).await?;
+            let (service, session, ike_socket) = Self::new_service(&self.params, &info, TransportType::Tcpt).await?;
 
             self.service = service;
             self.session = session;
+            self.ike_socket = ike_socket;
             self.esp_transport = TransportType::Tcpt;
 
             return self.try_authenticate(username).await.map_err(identity_timeout);
@@ -387,23 +393,6 @@ impl Ikev2TunnelConnector {
         })
     }
 
-    async fn parse_isakmp(&mut self, data: Bytes) -> anyhow::Result<()> {
-        let mut codec = self.session.new_codec();
-
-        if let Some(msg) = codec.decode(&data)? {
-            let payload_types = msg.payloads.iter().map(|p| p.as_payload_type()).collect::<Vec<_>>();
-            debug!(
-                "Received unsolicited IKEv2 message, exchange type: {:?}, message id: {:08x}, payloads: {:?}",
-                msg.exchange_type, msg.message_id, payload_types,
-            );
-
-            if msg.payloads.iter().any(|p| matches!(p, Payload::Delete(_))) {
-                self.terminate_tunnel(true).await?;
-            }
-        }
-        Ok(())
-    }
-
     async fn on_rekey_check(&mut self) -> anyhow::Result<()> {
         if !Platform::get().new_network_interface().is_online() {
             return Ok(());
@@ -415,7 +404,7 @@ impl Ikev2TunnelConnector {
             return Ok(());
         }
 
-        self.handle_peer_request().await?;
+        self.handle_peer_requests(PEER_REQUEST_POLL).await?;
 
         self.renew_address_lease().await?;
 
@@ -436,19 +425,18 @@ impl Ikev2TunnelConnector {
         Ok(())
     }
 
-    async fn handle_peer_request(&mut self) -> anyhow::Result<()> {
-        let Ok(Some(request)) = self.service.poll_request(PEER_REQUEST_POLL).await else {
-            return Ok(());
-        };
-
-        match self.service.handle_request(&request).await? {
-            PeerRequest::ChildSaRekeyed => self.apply_new_child_sa().await,
-            PeerRequest::Deleted => {
-                info!("Gateway deleted the SA, disconnecting tunnel");
-                self.terminate_tunnel(true).await
+    async fn handle_peer_requests(&mut self, timeout: Duration) -> anyhow::Result<()> {
+        while let Ok(Some(request)) = self.service.poll_request(timeout).await {
+            match self.service.handle_request(&request).await? {
+                PeerRequest::ChildSaRekeyed => self.apply_new_child_sa().await?,
+                PeerRequest::Deleted => {
+                    info!("Gateway deleted the SA, disconnecting tunnel");
+                    return self.terminate_tunnel(true).await;
+                }
+                PeerRequest::Other => {}
             }
-            PeerRequest::Other => Ok(()),
         }
+        Ok(())
     }
 
     async fn renew_address_lease(&mut self) -> anyhow::Result<()> {
@@ -659,10 +647,11 @@ impl TunnelConnector for Ikev2TunnelConnector {
                 let _ = self.delete_session().await;
 
                 let info = self.gateway_connector.get_gateway_information().await?;
-                let (service, session) = Self::new_service(&self.params, &info, self.esp_transport).await?;
+                let (service, session, ike_socket) = Self::new_service(&self.params, &info, self.esp_transport).await?;
 
                 self.service = service;
                 self.session = session;
+                self.ike_socket = ike_socket;
 
                 Err(e)
             }
@@ -700,13 +689,25 @@ impl TunnelConnector for Ikev2TunnelConnector {
 
         let result: anyhow::Result<Box<dyn VpnTunnel + Send>> = match self.esp_transport {
             TransportType::Kernel => Ok(Box::new(
-                NativeIPsecTunnel::create(self.params.clone(), session, self.gateway_connector.clone()).await?,
+                NativeIPsecTunnel::create(
+                    self.params.clone(),
+                    session,
+                    self.gateway_connector.clone(),
+                    self.ike_socket.clone(),
+                )
+                .await?,
             )),
             TransportType::Tcpt => Ok(Box::new(
                 TcptIPsecTunnel::create(self.params.clone(), session, self.gateway_connector.clone()).await?,
             )),
             TransportType::Udp => Ok(Box::new(
-                UdpIPsecTunnel::create(self.params.clone(), session, self.gateway_connector.clone()).await?,
+                UdpIPsecTunnel::create(
+                    self.params.clone(),
+                    session,
+                    self.gateway_connector.clone(),
+                    self.ike_socket.clone(),
+                )
+                .await?,
             )),
             _ => Err(anyhow!(tr!("error-invalid-transport-type"))),
         };
@@ -737,12 +738,15 @@ impl TunnelConnector for Ikev2TunnelConnector {
                     let _ = self.service.delete_ike_sa().await;
                 }
             }
+            // a tunnel's events may still be in flight after it is gone
+            TunnelEvent::RekeyCheck | TunnelEvent::IkeMessagePending if self.command_sender.is_none() => {}
             TunnelEvent::RekeyCheck => {
                 self.on_rekey_check().await?;
             }
-            TunnelEvent::RemoteControlData(data) => {
-                self.parse_isakmp(data).await?;
+            TunnelEvent::IkeMessagePending => {
+                self.handle_peer_requests(Duration::ZERO).await?;
             }
+            TunnelEvent::RemoteControlData(_) => {}
             TunnelEvent::Rekeyed(_) => {}
             TunnelEvent::Rtt(_) | TunnelEvent::KeepaliveFailed => {}
         }

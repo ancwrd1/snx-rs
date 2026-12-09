@@ -25,7 +25,7 @@ serde_json = "1"
 secrecy = "0.10"
 tokio-native-tls = "0.3"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "fs", "io-util", "process", "signal", "macros"] }
-tokio-util = { version = "0.7", features = ["net"] }
+tokio-util = { version = "0.7", features = ["net", "rt"] }
 reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }
 futures = "0.3"
 bytes = "1"

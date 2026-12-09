@@ -29,6 +29,7 @@ pub enum TunnelEvent {
     Disconnected,
     RekeyCheck,
     RemoteControlData(Bytes),
+    IkeMessagePending,
     Rekeyed(IPsecSession),
     Rtt(Duration),
     KeepaliveFailed,

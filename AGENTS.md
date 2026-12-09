@@ -82,7 +82,11 @@ Both connectors implement the same `TunnelConnector` trait and produce the same 
   `ike-persist` resumes a saved IKE SA — the blob carries the Message ID as well as
   the keys, so the peer's window continues rather than replaying — and creates a fresh child SA, since ESP material is
   never persisted. Both versions share `SessionStore` in `tunnel/ipsec.rs` but keep separate tables, as the blob formats
-  differ. What is still missing: the tunnel is torn down when the IKE SA expires. Do not paper over that in `snxcore` — the fix belongs in `isakmp`.
+  differ. Over UDP, IKEv2 and ESP share one socket on the NAT-T port (`natt.rs::IkeSocket`, RFC 3948): in kernel mode
+  XFRM decapsulates ESP on it (`UDP_ENCAP_ESPINUDP`), and in userspace mode the `isakmp` transport's reader hands ESP to
+  the tunnel; each IKE message wakes the connector with `TunnelEvent::IkeMessagePending`. IKEv1 speaks IKE over TCPT,
+  and its ESP socket is its own: the gateway's IKEv1 requests arrive there behind the Non-ESP Marker and reach the
+  connector as `TunnelEvent::RemoteControlData`. What is still missing: the tunnel is torn down when the IKE SA expires. Do not paper over that in `snxcore` — the fix belongs in `isakmp`.
 
 Anything both versions build identically (the client `Identity`, the CCC authentication blob, the `msg_obj` challenge
 parsing) belongs in `tunnel/ipsec/auth.rs`, not duplicated into the two connectors.

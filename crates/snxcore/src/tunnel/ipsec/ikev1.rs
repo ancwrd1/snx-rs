@@ -701,13 +701,13 @@ impl TunnelConnector for Ikev1TunnelConnector {
         self.command_sender = Some(command_sender);
         let result: anyhow::Result<Box<dyn VpnTunnel + Send>> = match self.esp_transport {
             TransportType::Kernel => Ok(Box::new(
-                NativeIPsecTunnel::create(self.params.clone(), session, self.gateway_connector.clone()).await?,
+                NativeIPsecTunnel::create(self.params.clone(), session, self.gateway_connector.clone(), None).await?,
             )),
             TransportType::Tcpt => Ok(Box::new(
                 TcptIPsecTunnel::create(self.params.clone(), session, self.gateway_connector.clone()).await?,
             )),
             TransportType::Udp => Ok(Box::new(
-                UdpIPsecTunnel::create(self.params.clone(), session, self.gateway_connector.clone()).await?,
+                UdpIPsecTunnel::create(self.params.clone(), session, self.gateway_connector.clone(), None).await?,
             )),
             _ => Err(anyhow!(tr!("error-invalid-transport-type"))),
         };
@@ -736,12 +736,15 @@ impl TunnelConnector for Ikev1TunnelConnector {
                 debug!("Tunnel disconnected");
                 let _ = self.delete_sa().await;
             }
+            // a tunnel's events may still be in flight after it is gone
+            TunnelEvent::RekeyCheck if self.command_sender.is_none() => {}
             TunnelEvent::RekeyCheck => {
                 self.rekey_tunnel(false).await?;
             }
             TunnelEvent::RemoteControlData(data) => {
                 self.parse_isakmp(data).await?;
             }
+            TunnelEvent::IkeMessagePending => {}
             TunnelEvent::Rekeyed(_) => {
                 debug!("Tunnel rekeyed");
             }

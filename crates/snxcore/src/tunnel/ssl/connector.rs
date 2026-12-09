@@ -193,7 +193,7 @@ impl TunnelConnector for SslTunnelConnector {
                 debug!("Tunnel disconnected");
             }
             TunnelEvent::RekeyCheck => {}
-            TunnelEvent::RemoteControlData(_) => {
+            TunnelEvent::RemoteControlData(_) | TunnelEvent::IkeMessagePending => {
                 warn!("Tunnel data received: shouldn't happen for SSL tunnel!");
             }
             TunnelEvent::Rekeyed(_) => {

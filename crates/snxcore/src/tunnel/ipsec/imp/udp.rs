@@ -1,11 +1,14 @@
 use std::{net::SocketAddr, sync::Arc};
 
 use anyhow::anyhow;
-use futures::{
-    SinkExt, StreamExt, TryStreamExt,
-    channel::mpsc::{self},
+use bytes::Bytes;
+use futures::{SinkExt, StreamExt, channel::mpsc};
+use tokio::{
+    net::{UdpSocket, lookup_host},
+    sync::{Notify, mpsc as tokio_mpsc},
+    task::JoinHandle,
 };
-use tokio::net::{UdpSocket, lookup_host};
+use tokio_util::task::AbortOnDropHandle;
 use tracing::warn;
 
 use crate::{
@@ -13,93 +16,134 @@ use crate::{
         TunnelSession,
         params::{TransportType, TunnelParams},
     },
+    platform::{NetworkInterface, Platform, PlatformAccess},
     tunnel::{
         GatewayConnector, TunnelCommand, TunnelEvent, VpnTunnel,
-        ipsec::imp::tun::{PacketReceiver, PacketSender, TunIPsecTunnel},
+        ipsec::{
+            imp::tun::{PacketReceiver, PacketSender, TunIPsecTunnel},
+            natt::{IkeSocket, forward_ike_arrivals, non_esp_payload},
+        },
     },
     util,
 };
 
 const CHANNEL_SIZE: usize = 1024;
+const CONTROL_CHANNEL_SIZE: usize = 16;
 
-fn make_channel(socket: UdpSocket, address: SocketAddr) -> (PacketSender, PacketReceiver) {
-    let framed = tokio_util::udp::UdpFramed::new(socket, tokio_util::codec::BytesCodec::new());
+// The socket is connected, so send() needs no destination; macOS rejects sendto() with one on a
+// connected socket (EISCONN).
+fn spawn_writer(socket: Arc<UdpSocket>) -> PacketSender {
+    let (tx, mut rx) = mpsc::channel::<Bytes>(CHANNEL_SIZE);
 
-    let (tx_in, rx_in) = mpsc::channel(CHANNEL_SIZE);
-    let (tx_out, rx_out) = mpsc::channel(CHANNEL_SIZE);
-
-    let channel = async move {
-        let (mut sink, stream) = framed.split();
-
-        // The macOS socket is left unconnected (see the EISCONN note below), so recv_from
-        // accepts datagrams from any source; filter to the known gateway here to match
-        // Linux/Windows, where the connected socket does this filtering in the kernel.
-        #[cfg(target_os = "macos")]
-        let stream = stream.try_filter(move |(_, src)| futures::future::ready(*src == address));
-
-        let mut rx = rx_out.map(|v| Ok::<_, std::io::Error>((v, address)));
-        let to_wire = sink.send_all(&mut rx);
-
-        let mut tx = tx_in.sink_map_err(anyhow::Error::from);
-        let from_wire = stream
-            .map(|v| v.map(|v| v.0.freeze()))
-            .map_err(Into::into)
-            .forward(&mut tx);
-
-        match futures::future::select(to_wire, from_wire).await {
-            futures::future::Either::Left((res, _)) => {
-                if let Err(e) = res {
-                    warn!("IPsec UDP tx channel terminated: {e}");
-                }
-            }
-            futures::future::Either::Right((res, _)) => {
-                if let Err(e) = res {
-                    warn!("IPsec UDP rx channel terminated: {e}");
-                }
+    tokio::spawn(async move {
+        while let Some(packet) = rx.next().await {
+            if let Err(e) = socket.send(&packet).await {
+                warn!("IPsec UDP tx channel terminated: {e}");
+                break;
             }
         }
-    };
+    });
 
-    tokio::spawn(channel);
-
-    (tx_out, rx_in)
+    tx
 }
 
-pub(crate) struct UdpIPsecTunnel(TunIPsecTunnel);
+/// Reads a socket of its own, which the gateway also sends its IKEv1 requests to: those go to
+/// `control`, ESP to the returned receiver, and NAT-keepalives nowhere.
+fn spawn_reader(socket: Arc<UdpSocket>, control: tokio_mpsc::Sender<Bytes>) -> PacketReceiver {
+    let (mut tx, rx) = mpsc::channel::<Bytes>(CHANNEL_SIZE);
+
+    tokio::spawn(async move {
+        let mut buf = vec![0u8; 65536];
+
+        loop {
+            let len = match socket.recv(&mut buf).await {
+                Ok(len) => len,
+                Err(e) => {
+                    warn!("IPsec UDP rx channel terminated: {e}");
+                    break;
+                }
+            };
+
+            let datagram = &buf[..len];
+
+            if let Some(message) = non_esp_payload(datagram) {
+                let _ = control.try_send(Bytes::copy_from_slice(message));
+            } else if len > 1 && tx.send(Bytes::copy_from_slice(datagram)).await.is_err() {
+                break;
+            }
+        }
+    });
+
+    rx
+}
+
+enum IkeInbound {
+    Raw(tokio_mpsc::Receiver<Bytes>),
+    Notify(Arc<Notify>),
+}
+
+pub(crate) struct UdpIPsecTunnel {
+    inner: TunIPsecTunnel,
+    ike_inbound: Option<IkeInbound>,
+}
 
 impl UdpIPsecTunnel {
     pub(crate) async fn create(
         params: Arc<TunnelParams>,
         session: Arc<TunnelSession>,
         gateway_connector: Arc<dyn GatewayConnector + Send + Sync>,
+        ike_socket: Option<IkeSocket>,
     ) -> anyhow::Result<Self> {
-        let socket = {
-            use crate::platform::{NetworkInterface, Platform, PlatformAccess};
+        let (sender, receiver, ike_inbound) = if let Some(ike_socket) = ike_socket {
+            (
+                spawn_writer(ike_socket.socket().clone()),
+                ike_socket.attach_esp(),
+                IkeInbound::Notify(ike_socket.arrivals()),
+            )
+        } else {
             let local_ip = Platform::get().new_network_interface().get_default_ipv4().await?;
-            UdpSocket::bind(SocketAddr::from((local_ip, 0))).await?
+            let socket = UdpSocket::bind(SocketAddr::from((local_ip, 0))).await?;
+
+            let gateway_information = gateway_connector.get_gateway_information().await?;
+
+            let address_str =
+                util::server_name_with_port(&params.server_name, gateway_information.connectivity_info.natt_port);
+
+            let address: SocketAddr = lookup_host(address_str.as_ref())
+                .await?
+                .next()
+                .ok_or_else(|| anyhow!("Failed to resolve {}", address_str.as_ref()))?;
+
+            socket.connect(address).await?;
+
+            let socket = Arc::new(socket);
+            let (control_tx, control_rx) = tokio_mpsc::channel(CONTROL_CHANNEL_SIZE);
+
+            (
+                spawn_writer(socket.clone()),
+                spawn_reader(socket, control_tx),
+                IkeInbound::Raw(control_rx),
+            )
         };
 
-        let gateway_information = gateway_connector.get_gateway_information().await?;
+        Ok(Self {
+            inner: TunIPsecTunnel::create(params, session, sender, receiver, TransportType::Udp, gateway_connector)
+                .await?,
+            ike_inbound: Some(ike_inbound),
+        })
+    }
+}
 
-        let address_str =
-            util::server_name_with_port(&params.server_name, gateway_information.connectivity_info.natt_port);
-
-        let address: SocketAddr = lookup_host(address_str.as_ref())
-            .await?
-            .next()
-            .ok_or_else(|| anyhow!("Failed to resolve {}", address_str.as_ref()))?;
-
-        // macOS/BSD returns EISCONN if sendto() carries a destination on a connected
-        // UDP socket; UdpFramed always sends with an address, so leave the socket
-        // unconnected there and let send_to carry the target.
-        #[cfg(not(target_os = "macos"))]
-        socket.connect(address).await?;
-
-        let (sender, receiver) = make_channel(socket, address);
-
-        Ok(Self(
-            TunIPsecTunnel::create(params, session, sender, receiver, TransportType::Udp, gateway_connector).await?,
-        ))
+fn forward_ike_inbound(inbound: IkeInbound, sender: tokio_mpsc::Sender<TunnelEvent>) -> JoinHandle<()> {
+    match inbound {
+        IkeInbound::Notify(arrivals) => forward_ike_arrivals(arrivals, sender),
+        IkeInbound::Raw(mut receiver) => tokio::spawn(async move {
+            while let Some(data) = receiver.recv().await {
+                if sender.send(TunnelEvent::RemoteControlData(data)).await.is_err() {
+                    break;
+                }
+            }
+        }),
     }
 }
 
@@ -107,9 +151,14 @@ impl UdpIPsecTunnel {
 impl VpnTunnel for UdpIPsecTunnel {
     async fn run(
         &mut self,
-        command_receiver: tokio::sync::mpsc::Receiver<TunnelCommand>,
-        event_sender: tokio::sync::mpsc::Sender<TunnelEvent>,
+        command_receiver: tokio_mpsc::Receiver<TunnelCommand>,
+        event_sender: tokio_mpsc::Sender<TunnelEvent>,
     ) -> anyhow::Result<()> {
-        self.0.run(command_receiver, event_sender).await
+        let _forwarder = self
+            .ike_inbound
+            .take()
+            .map(|inbound| AbortOnDropHandle::new(forward_ike_inbound(inbound, event_sender.clone())));
+
+        self.inner.run(command_receiver, event_sender).await
     }
 }

@@ -12,6 +12,7 @@ use i18n::tr;
 use ipnet::Ipv4Net;
 use jiff::Timestamp;
 use tokio::{net::UdpSocket, sync::mpsc, time::MissedTickBehavior};
+use tokio_util::task::AbortOnDropHandle;
 use tracing::{debug, warn};
 
 use crate::{
@@ -25,7 +26,11 @@ use crate::{
     },
     tunnel::{
         GatewayConnector, TunnelCommand, TunnelEvent, VpnTunnel,
-        ipsec::{keepalive::KeepaliveRunner, natt::start_natt_listener, scv::ScvRunner},
+        ipsec::{
+            keepalive::KeepaliveRunner,
+            natt::{IkeSocket, forward_ike_arrivals, start_natt_listener},
+            scv::ScvRunner,
+        },
     },
     util,
 };
@@ -35,6 +40,7 @@ pub(crate) struct NativeIPsecTunnel {
     keepalive_runner: KeepaliveRunner,
     scv_runner: ScvRunner,
     natt_socket: Arc<UdpSocket>,
+    ike_socket: Option<IkeSocket>,
     ready: Arc<AtomicBool>,
     params: Arc<TunnelParams>,
     session: Arc<TunnelSession>,
@@ -48,6 +54,7 @@ impl NativeIPsecTunnel {
         params: Arc<TunnelParams>,
         session: Arc<TunnelSession>,
         gateway_connector: Arc<dyn GatewayConnector + Send + Sync>,
+        ike_socket: Option<IkeSocket>,
     ) -> anyhow::Result<Self> {
         let ipsec_session = session.ipsec_session().with_context(|| tr!("error-no-ipsec-session"))?;
 
@@ -89,11 +96,13 @@ impl NativeIPsecTunnel {
             ready.clone(),
         );
 
-        let natt_socket = if let Ok(socket) = UdpSocket::bind("0.0.0.0:4500").await {
-            socket
+        let natt_socket = if let Some(ref ike_socket) = ike_socket {
+            ike_socket.socket().clone()
+        } else if let Ok(socket) = UdpSocket::bind("0.0.0.0:4500").await {
+            Arc::new(socket)
         } else {
             warn!("UDP bind to port 4500 failed, falling back to ephemeral port");
-            UdpSocket::bind("0.0.0.0:0").await?
+            Arc::new(UdpSocket::bind("0.0.0.0:0").await?)
         };
 
         natt_socket.set_encapsulation(UdpEncapType::EspInUdp)?;
@@ -122,7 +131,8 @@ impl NativeIPsecTunnel {
             configurator: Box::new(configurator),
             keepalive_runner,
             scv_runner,
-            natt_socket: Arc::new(natt_socket),
+            natt_socket,
+            ike_socket,
             ready,
             params,
             session,
@@ -219,7 +229,22 @@ impl VpnTunnel for NativeIPsecTunnel {
     ) -> anyhow::Result<()> {
         debug!("Running IPsec tunnel");
 
-        let natt_stopper = start_natt_listener(self.natt_socket.clone(), event_sender.clone()).await?;
+        // The IKE transport reads a shared socket; on a socket of its own the gateway's IKEv1 requests
+        // need a reader here.
+        let (natt_stopper, _ike_forwarder) = if let Some(ref ike_socket) = self.ike_socket {
+            (
+                None,
+                Some(AbortOnDropHandle::new(forward_ike_arrivals(
+                    ike_socket.arrivals(),
+                    event_sender.clone(),
+                ))),
+            )
+        } else {
+            (
+                Some(start_natt_listener(self.natt_socket.clone(), event_sender.clone()).await?),
+                None,
+            )
+        };
 
         let session = self
             .session
@@ -268,14 +293,14 @@ impl VpnTunnel for NativeIPsecTunnel {
 
         let sender = event_sender.clone();
 
-        tokio::task::spawn(async move {
+        // the event channel outlives the tunnel, so the timer has to stop with it
+        let _rekey_timer = AbortOnDropHandle::new(tokio::task::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(10));
             interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
             while sender.send(TunnelEvent::RekeyCheck).await.is_ok() {
                 interval.tick().await;
             }
-            Ok::<_, anyhow::Error>(())
-        });
+        }));
 
         let fut = async {
             while let Some(cmd) = command_receiver.recv().await {
@@ -315,7 +340,9 @@ impl VpnTunnel for NativeIPsecTunnel {
             }
         };
 
-        let _ = natt_stopper.send(());
+        if let Some(natt_stopper) = natt_stopper {
+            let _ = natt_stopper.send(());
+        }
         let _ = event_sender.send(TunnelEvent::Disconnected).await;
 
         result

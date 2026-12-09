@@ -19,6 +19,7 @@ use ipnet::Ipv4Net;
 use isakmp::esp::{EspCodec, EspEncapType};
 use jiff::Timestamp;
 use tokio::time::MissedTickBehavior;
+use tokio_util::task::AbortOnDropHandle;
 use tracing::{debug, error, warn};
 
 use crate::{
@@ -308,14 +309,14 @@ impl TunIPsecTunnel {
 
         let sender = event_sender.clone();
 
-        tokio::task::spawn(async move {
+        // the event channel outlives the tunnel, so the timer has to stop with it
+        let _rekey_timer = AbortOnDropHandle::new(tokio::task::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(10));
             interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
             while sender.send(TunnelEvent::RekeyCheck).await.is_ok() {
                 interval.tick().await;
             }
-            Ok::<_, anyhow::Error>(())
-        });
+        }));
 
         let esp_codec = esp_codec_in.clone();
 
