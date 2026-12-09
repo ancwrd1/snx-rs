@@ -59,17 +59,19 @@ impl NativeIPsecTunnel {
         let ipsec_session = session.ipsec_session().with_context(|| tr!("error-no-ipsec-session"))?;
 
         let gateway_information = gateway_connector.get_gateway_information().await?;
-        let client_settings = gateway_connector.get_client_settings(&session.session_id).await?;
 
-        let subnets = util::ranges_to_subnets(&client_settings.updated_policies.range.settings).collect::<Vec<_>>();
+        let subnets = match ipsec_session.traffic_selectors {
+            Some(ref selectors) => util::traffic_selectors_to_subnets(selectors).collect::<Vec<_>>(),
+            None => {
+                let client_settings = gateway_connector.get_client_settings(&session.session_id).await?;
+                util::ranges_to_subnets(&client_settings.updated_policies.range.settings).collect()
+            }
+        };
 
         let gateway_address =
             util::server_name_to_ipv4(&params.server_name, gateway_information.connectivity_info.natt_port)?;
 
-        debug!(
-            "Resolved gateway address: {}, acquired internal address: {}",
-            gateway_address, client_settings.gw_internal_ip
-        );
+        debug!("Resolved gateway address: {}", gateway_address);
 
         let ready = Arc::new(AtomicBool::new(false));
 

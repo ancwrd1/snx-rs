@@ -71,9 +71,20 @@ impl TunIPsecTunnel {
         gateway_connector: Arc<dyn GatewayConnector + Send + Sync>,
     ) -> anyhow::Result<Self> {
         let gateway_information = gateway_connector.get_gateway_information().await?;
-        let client_settings = gateway_connector.get_client_settings(&session.session_id).await?;
 
-        let subnets = util::ranges_to_subnets(&client_settings.updated_policies.range.settings).collect::<Vec<_>>();
+        let traffic_selectors = session.ipsec_session().and_then(|s| s.traffic_selectors.as_deref());
+
+        let client_settings = if traffic_selectors.is_none() || params.use_internal_gateway_ip {
+            Some(gateway_connector.get_client_settings(&session.session_id).await?)
+        } else {
+            None
+        };
+
+        let subnets = match (traffic_selectors, &client_settings) {
+            (Some(selectors), _) => util::traffic_selectors_to_subnets(selectors).collect::<Vec<_>>(),
+            (None, Some(settings)) => util::ranges_to_subnets(&settings.updated_policies.range.settings).collect(),
+            (None, None) => Vec::new(),
+        };
 
         let encap_type = match esp_transport {
             TransportType::Tcpt => EspEncapType::Udp,
@@ -83,19 +94,18 @@ impl TunIPsecTunnel {
         let gateway_address =
             util::server_name_to_ipv4(&params.server_name, gateway_information.connectivity_info.tcpt_port)?;
 
-        let internal_gateway_address = params
-            .use_internal_gateway_ip
-            .then(|| client_settings.internal_gateway_ip())
-            .flatten();
+        let internal_gateway_address = client_settings
+            .as_ref()
+            .filter(|_| params.use_internal_gateway_ip)
+            .and_then(|settings| settings.internal_gateway_ip());
 
         if params.use_internal_gateway_ip && internal_gateway_address.is_none() {
             warn!("No internal gateway address in the client settings, using the server address");
         }
 
         debug!(
-            "Resolved gateway address: {}, acquired internal address: {}, ESP gateway address: {}",
+            "Resolved gateway address: {}, ESP gateway address: {}",
             gateway_address,
-            client_settings.gw_internal_ip,
             internal_gateway_address.unwrap_or(gateway_address)
         );
 

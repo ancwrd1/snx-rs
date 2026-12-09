@@ -12,6 +12,7 @@ use isakmp::{
     ikev2::{
         message::Ikev2Message,
         model::EapType,
+        payload::TrafficSelector,
         service::{AuthPrompt, AuthResult, Ikev2AuthRequest, Ikev2Service, Ikev2Step, PeerRequest},
         session::Ikev2Session,
     },
@@ -366,15 +367,22 @@ impl Ikev2TunnelConnector {
             self.ipsec_session.esp_in.spi, self.ipsec_session.esp_out.spi
         );
 
+        self.persist_session();
+
+        self.set_traffic_selectors(result.ts_r);
+
+        Ok(self.new_session())
+    }
+
+    /// Without a selector to route, the tunnel falls back to the CCC client settings.
+    fn set_traffic_selectors(&mut self, selectors: Vec<TrafficSelector>) {
         let selector_address = |data: &Bytes| {
             <[u8; 4]>::try_from(data.as_ref())
                 .map(|octets| Ipv4Addr::from(octets).to_string())
                 .unwrap_or_else(|_| hex::encode(data))
         };
 
-        self.persist_session();
-
-        for selector in &result.ts_r {
+        for selector in &selectors {
             debug!(
                 "Remote traffic selector: {} - {}",
                 selector_address(&selector.start_address),
@@ -382,7 +390,8 @@ impl Ikev2TunnelConnector {
             );
         }
 
-        Ok(self.new_session())
+        self.ipsec_session.traffic_selectors =
+            Some(selectors).filter(|selectors| util::traffic_selectors_to_subnets(selectors).next().is_some());
     }
 
     fn new_session(&self) -> Arc<TunnelSession> {
@@ -565,7 +574,8 @@ impl Ikev2TunnelConnector {
             .or(lease.expiry)
             .unwrap_or(self.ipsec_session.ike_lifetime);
 
-        self.service.create_child_sa().await?;
+        let child_sa = self.service.create_child_sa().await?;
+        self.set_traffic_selectors(child_sa.ts_r);
 
         self.ipsec_session.esp_in = self.session.esp_in();
         self.ipsec_session.esp_out = self.session.esp_out();

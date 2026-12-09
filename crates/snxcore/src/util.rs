@@ -8,6 +8,7 @@ use std::{
 use anyhow::Context;
 use cached::cached;
 use ipnet::{Ipv4Net, Ipv4Subnets};
+use isakmp::ikev2::{model::TrafficSelectorType, payload::TrafficSelector};
 use uuid::Uuid;
 
 use crate::{
@@ -68,6 +69,20 @@ pub fn ranges_to_subnets(ranges: &[NetworkRange]) -> impl Iterator<Item = Ipv4Ne
         // skip default route
         .filter(|r| r.from != Ipv4Addr::new(0, 0, 0, 1))
         .flat_map(|r| Ipv4Subnets::new(r.from, r.to, 0))
+}
+
+pub fn traffic_selectors_to_subnets(selectors: &[TrafficSelector]) -> impl Iterator<Item = Ipv4Net> + '_ {
+    selectors
+        .iter()
+        .filter(|s| s.ts_type == TrafficSelectorType::Ipv4AddrRange)
+        .filter_map(|s| {
+            let from = <[u8; 4]>::try_from(s.start_address.as_ref()).ok()?;
+            let to = <[u8; 4]>::try_from(s.end_address.as_ref()).ok()?;
+            Some((Ipv4Addr::from(from), Ipv4Addr::from(to)))
+        })
+        // skip default route
+        .filter(|(from, to)| !(from.is_unspecified() && to.is_broadcast()))
+        .flat_map(|(from, to)| Ipv4Subnets::new(from, to, 0))
 }
 
 #[cached]
@@ -155,6 +170,27 @@ pub fn format_values(values: &[(&'static str, String)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_traffic_selectors_to_subnets() {
+        let selector = |from: [u8; 4], to: [u8; 4]| TrafficSelector {
+            start_address: bytes::Bytes::copy_from_slice(&from),
+            end_address: bytes::Bytes::copy_from_slice(&to),
+            ..TrafficSelector::any_ipv4()
+        };
+        let selectors = [
+            TrafficSelector::any_ipv4(),
+            selector([10, 0, 0, 0], [10, 0, 1, 255]),
+            selector([192, 168, 1, 10], [192, 168, 1, 10]),
+        ];
+
+        let subnets = traffic_selectors_to_subnets(&selectors).collect::<Vec<_>>();
+
+        assert_eq!(
+            subnets,
+            ["10.0.0.0/23".parse().unwrap(), "192.168.1.10/32".parse().unwrap()]
+        );
+    }
 
     #[test]
     fn test_obfuscation() {

@@ -3,6 +3,7 @@ use std::{borrow::Cow, fmt, net::Ipv4Addr, path::PathBuf, sync::Arc, time::Durat
 use ipnet::Ipv4Net;
 use isakmp::{
     crypto::{CipherType, DigestType, IcvLength},
+    ikev2::payload::TrafficSelector,
     model::EspCryptMaterial,
 };
 use itertools::Itertools;
@@ -54,6 +55,8 @@ pub struct IPsecSession {
     pub address_lifetime: Duration,
     pub ike_lifetime: Duration,
     pub ike_timestamp: Timestamp,
+    /// The gateway's traffic selectors from IKE_AUTH; without them the routes come from the CCC client settings.
+    pub traffic_selectors: Option<Vec<TrafficSelector>>,
 }
 
 impl Default for IPsecSession {
@@ -73,6 +76,7 @@ impl Default for IPsecSession {
             address_lifetime: Duration::default(),
             ike_lifetime: Duration::default(),
             ike_timestamp: Timestamp::now(),
+            traffic_selectors: None,
         }
     }
 }
