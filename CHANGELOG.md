@@ -7,12 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- IKEv2 over UDP: IKE and ESP share one UDP port, so a NAT on the path keeps a single mapping for both.
+- IKEv2: use IKE traffic selectors when available, instead of client policy settings.
+
 ### Fixed
 
 - IKEv2: restored persistent session disconnecting within minutes with "IKE SA expired".
 - IKEv2: tunnel dropping with `ChildSaNotFound` after resume from sleep.
 - IKEv2: gateway requests (rekey, delete, dead peer detection) are answered as they arrive instead of up to 10 seconds later.
-- IKEv2 over UDP: IKE and ESP share one UDP port, so a NAT on the path keeps a single mapping for both.
 - IPsec: a reconnect in the same service session could be cut short with "IKE SA expired" while waiting for the login, by a timer left over from the previous tunnel.
 
 ## [6.7.1] - 2026-12-04
