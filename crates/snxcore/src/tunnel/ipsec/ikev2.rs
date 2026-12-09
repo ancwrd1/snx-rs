@@ -436,7 +436,9 @@ impl Ikev2TunnelConnector {
 
     async fn handle_peer_requests(&mut self, timeout: Duration) -> anyhow::Result<()> {
         while let Ok(Some(request)) = self.service.poll_request(timeout).await {
-            match self.service.handle_request(&request).await? {
+            let peer_request = self.service.handle_request(&request).await?;
+            debug!("Peer request received: {:?}", peer_request);
+            match peer_request {
                 PeerRequest::ChildSaRekeyed => self.apply_new_child_sa().await?,
                 PeerRequest::Deleted => {
                     info!("Gateway deleted the SA, disconnecting tunnel");
