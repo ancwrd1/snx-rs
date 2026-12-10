@@ -1,0 +1,31 @@
+Architectures: amd64 arm64
+Codename: stable
+Components: main
+Date: Thu, 10 Dec 2026 20:57:13 +0000
+Label: snx-rs
+Origin: snx-rs
+Suite: stable
+MD5Sum:
+ 54b0d51ecbf73d3e6d328e5f9c599233              142 Release
+ e09b68049433b15a358105b4ee4be21e              615 main/binary-amd64/Packages
+ e34cfde07e5e231e7810e5d318220993              466 main/binary-amd64/Packages.gz
+ 1720ddee071a9e0b6ba92d364be4b890              614 main/binary-arm64/Packages
+ 333e2cd33ac4f8e8e422b34064ff1dc7              462 main/binary-arm64/Packages.gz
+SHA1:
+ b62e87e0fd6c92eec6068928a270c40f4c1552f7              142 Release
+ 79f863828cea7002ca07beb17aa16096718b2b7a              615 main/binary-amd64/Packages
+ 17b351d619bfe62b6ac1339e7f43f3268d55926f              466 main/binary-amd64/Packages.gz
+ 44fabc9721f1b832caaaa7a08b001cffa5f174fe              614 main/binary-arm64/Packages
+ 9e187f1d01d12ef75a78c6676ad3dc7ffed4d771              462 main/binary-arm64/Packages.gz
+SHA256:
+ 4c8d6bce3528f790f26718b9bc5f1e704efc2d31b645bf2917c5f2576d70f0ed              142 Release
+ 941f109075d0e455b014908549e5bb1e2490c8986865ae861a2123a9ab52b030              615 main/binary-amd64/Packages
+ 8ed80ce98635e608075fd162128c8632a216608d583830839cc1002fac5968d8              466 main/binary-amd64/Packages.gz
+ 2a7ab6421ff3ff1519931b5f51025257290627108ec02efb44e1d3d93dea9df7              614 main/binary-arm64/Packages
+ 8e68776e91378404ade271864411812c0bf27a61dceaccdb55f0e334cc3c383e              462 main/binary-arm64/Packages.gz
+SHA512:
+ bcb575f844ed360d0f24cfe73dd71f3b4a42393fc059b123abfcdacd80530a2167c5395d0de62def0cc6b1eee4434df153eb20ecbd7986b790498ab6d22b3203              142 Release
+ 54c53695fb3916b2cf0f3c131962eb7b4200c6d6c27624aa7f5395c616ce7c2997344f316629a274dbbc2d8b6bfa2b41be37a0902d34ba5ae11ec29f21750db2              615 main/binary-amd64/Packages
+ aad5377256b56613b3b7c55558324e68871d6d7fe44b806e2806610692137b8b1b89fc02218ac45f72f846e54edbd6f3fbdcbafba7b7a7d9e085620cded37fa3              466 main/binary-amd64/Packages.gz
+ af86f3ec4c6d2d4e78129dcb1233e528cf2518107d26530f2f66397e9e45879a29180b0d408c70b93e5732de22fef99b26457c3fd50f866f371f99ff1899ff10              614 main/binary-arm64/Packages
+ 61adeaaedc21c74d63ab3d80e53fbe681cdf36d5e15728d9d2013a0618521d798cdb6d1588544d725281eb2cb13e1a54480eed3516b5c16129f4d22cd5fb2a03              462 main/binary-arm64/Packages.gz

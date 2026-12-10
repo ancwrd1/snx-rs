@@ -1,0 +1,16 @@
+Package: snx-rs
+Architecture: arm64
+Version: 6.7.2
+Priority: optional
+Section: net
+Maintainer: Dmitry Pankratov <dmitry@pankratov.net>
+Installed-Size: 55504
+Depends: libc6 (>= 2.39)
+Filename: pool/main/s/snx-rs/arm64/snx-rs-v6.7.2-linux-arm64.deb
+Size: 22085036
+MD5sum: e00429c522d16e13fb11d81e93135551
+SHA1: 6835255c7e3e41be644742b4e78509bb8ce5f778
+SHA256: 1b43ef0d5922452fcc3817e9c4c73fa1890e557b224ec7aafbd1a6a052c67ad0
+SHA512: 1e574d3e29bd2f30ab7d1b94f9ba306614abaa6462986deb2983b3d21a40e60d959395f56b53d846b6821f8302ab2de4d0f99af5f563a2b82fe09ccea115af73
+Description: SNX-RS Check Point VPN Client for Linux
+
