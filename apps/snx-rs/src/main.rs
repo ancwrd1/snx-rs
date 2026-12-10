@@ -18,6 +18,7 @@ use snxcore::{
 };
 use tokio::sync::mpsc;
 use tracing::{debug, metadata::LevelFilter, warn};
+use tracing_subscriber::fmt::time::ChronoLocal;
 
 use crate::cmdline::CmdlineParams;
 
@@ -98,6 +99,7 @@ async fn async_main(cmdline_params: CmdlineParams) -> anyhow::Result<()> {
     cmdline_params.merge_into_tunnel_params(&mut params);
 
     let subscriber = tracing_subscriber::fmt()
+        .with_timer(ChronoLocal::rfc_3339())
         .with_max_level(params.log_level.parse::<LevelFilter>().unwrap_or(LevelFilter::OFF))
         .finish();
     tracing::subscriber::set_global_default(subscriber)?;

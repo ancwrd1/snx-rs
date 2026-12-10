@@ -19,7 +19,7 @@ i18n = { path = "../../crates/i18n" }
 secrecy = "0.10"
 resvg = "0.51"
 tracing = "0.1"
-tracing-subscriber = "0.3"
+tracing-subscriber = { version = "0.3", features = ["chrono"] }
 anyhow = "1"
 tokio-util = { version = "0.7", features = ["codec"] }
 tokio = { version = "1", features = ["rt-multi-thread", "process", "signal"] }

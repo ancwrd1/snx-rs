@@ -18,6 +18,7 @@ use snxcore::{
 };
 use tokio::sync::mpsc;
 use tracing::{level_filters::LevelFilter, warn};
+use tracing_subscriber::fmt::time::ChronoLocal;
 
 use crate::{
     params::CmdlineParams,
@@ -235,6 +236,7 @@ async fn handle_tray_events<F>(
 
 fn init_logging(params: &TunnelParams) {
     let subscriber = tracing_subscriber::fmt()
+        .with_timer(ChronoLocal::rfc_3339())
         .with_max_level(params.log_level.parse::<LevelFilter>().unwrap_or(LevelFilter::OFF))
         .finish();
 
