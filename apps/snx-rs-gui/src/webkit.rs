@@ -13,8 +13,8 @@ const PASSWORD_TIMEOUT: Duration = Duration::from_secs(120);
 pub const JS_PASSWORD_SCRIPT: &str = r#"
 (function() {
   const regexes = [
-    /sPropertyName = "password";\n\s*SNXParams\.addProperty\(sPropertyName, Function\.READ_WRITE, "([^"]+)"\);/,
-    /Extender\.password\s*=\s*"([^"]+)"/,
+    /sPropertyName = "password";\n\s*SNXParams\.addProperty\(sPropertyName, Function\.READ_WRITE, "([^"]*)"\);/,
+    /Extender\.password\s*=\s*"([^"]*)"/,
   ];
 
   const scripts = document.querySelectorAll("script:not([src])");
@@ -25,7 +25,7 @@ pub const JS_PASSWORD_SCRIPT: &str = r#"
     }
   }
 
-  return "";
+  return null;
 })();
 "#;
 

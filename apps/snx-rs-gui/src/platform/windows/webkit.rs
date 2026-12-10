@@ -266,10 +266,11 @@ fn install_navigation_completed(webview: &ICoreWebView2, state: Rc<WebKitState>)
             if error_code.is_err() {
                 return Ok(());
             }
-            let s = json_result;
-            let trimmed = s.trim_matches('"');
-            if !trimmed.is_empty() {
-                *state.password.borrow_mut() = Some(trimmed.to_string());
+            // The script yields JSON: `null` while the password is not on the page, a string once it is.
+            if let Some(found) = json_result.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
+                if !found.is_empty() {
+                    *state.password.borrow_mut() = Some(found.to_string());
+                }
                 unsafe { PostQuitMessage(0) };
             }
             Ok(())

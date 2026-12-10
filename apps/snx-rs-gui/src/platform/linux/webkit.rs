@@ -56,9 +56,9 @@ pub fn webkit_main(url: &str, ignore_cert: bool) -> i32 {
                                         let found = value.to_str();
                                         if !found.is_empty() {
                                             *password.borrow_mut() = Some(found.to_string());
-                                            window.close();
-                                            app.quit();
                                         }
+                                        window.close();
+                                        app.quit();
                                     }
                                 }
                             ),

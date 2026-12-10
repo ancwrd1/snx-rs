@@ -48,7 +48,9 @@ define_class!(
             let completion = RcBlock::new(|result: *mut AnyObject, _error: *mut NSError| {
                 if let Some(password) = string_value(result) {
                     let trimmed = password.trim();
-                    if !trimmed.is_empty() && !EXITED.swap(true, Ordering::SeqCst) {
+                    if trimmed.is_empty() {
+                        exit_once(1);
+                    } else if !EXITED.swap(true, Ordering::SeqCst) {
                         println!("{trimmed}");
                         std::process::exit(0);
                     }

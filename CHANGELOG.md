@@ -5,19 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [6.7.2] - 2026-12-10
 
 ### Changed
 
 - IKEv2 over UDP: IKE and ESP share one UDP port, so a NAT on the path keeps a single mapping for both.
 - IKEv2: use IKE traffic selectors when available, instead of client policy settings.
+- Mobile Access: the login window closes with an error when the portal page carries an empty tunnel password, instead of waiting for the timeout.
 
 ### Fixed
 
 - IKEv2: restored persistent session disconnecting within minutes with "IKE SA expired".
 - IKEv2: tunnel dropping with `ChildSaNotFound` after resume from sleep.
 - IKEv2: gateway requests (rekey, delete, dead peer detection) are answered as they arrive instead of up to 10 seconds later.
-- IPsec: a reconnect in the same service session could be cut short with "IKE SA expired" while waiting for the login, by a timer left over from the previous tunnel.
+- IPsec: a reconnect in the same service session could be cut short with "IKE SA expired".
 
 ## [6.7.1] - 2026-12-04
 
@@ -1348,7 +1349,7 @@ Initial release.
 - `search-domains` option for additional search domains.
 - systemd service for running the client as a daemon.
 
-[Unreleased]: https://github.com/ancwrd1/snx-rs/compare/v6.7.1...HEAD
+[6.7.2]: https://github.com/ancwrd1/snx-rs/compare/v6.7.1...v6.7.2
 [6.7.1]: https://github.com/ancwrd1/snx-rs/compare/v6.7.0...v6.7.1
 [6.7.0]: https://github.com/ancwrd1/snx-rs/compare/v6.6.2...v6.7.0
 [6.6.2]: https://github.com/ancwrd1/snx-rs/compare/v6.6.1...v6.6.2
