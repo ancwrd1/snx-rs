@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - IKEv2 with `ike-persist`: a connection with no usable saved session used an ephemeral UDP port instead of port 4500.
-- IKEv2: enable packet retramsmission for SA_INIT exchange.
+- IKEv2: enable packet retransmission for SA_INIT exchange.
 
 ## [6.7.2] - 2026-12-10
 
