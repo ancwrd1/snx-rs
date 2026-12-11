@@ -211,7 +211,24 @@ impl IkeSocket {
         };
         socket.connect(gateway).await?;
 
-        let socket = Arc::new(socket);
+        Ok(Self::with_socket(Arc::new(socket), esp_transport, codec))
+    }
+
+    /// A fresh IKE transport on this socket, for a service rebuilt mid-connection: binding anew
+    /// would race the old transport's reader for the port, which it releases only once reaped.
+    pub(crate) fn reuse<M>(
+        &self,
+        esp_transport: TransportType,
+        codec: Box<dyn IsakmpMessageCodec<M> + Send + Sync>,
+    ) -> (Self, UdpTransport<M>) {
+        Self::with_socket(self.socket.clone(), esp_transport, codec)
+    }
+
+    fn with_socket<M>(
+        socket: Arc<UdpSocket>,
+        esp_transport: TransportType,
+        codec: Box<dyn IsakmpMessageCodec<M> + Send + Sync>,
+    ) -> (Self, UdpTransport<M>) {
         let esp_sink = Arc::new(Mutex::new(None::<PacketSender>));
 
         let esp_handler: Option<EspHandler> = (esp_transport != TransportType::Kernel).then(|| {
@@ -232,7 +249,7 @@ impl IkeSocket {
             arrivals: transport.arrivals(),
         };
 
-        Ok((ike_socket, transport))
+        (ike_socket, transport)
     }
 
     pub(crate) fn socket(&self) -> &Arc<UdpSocket> {

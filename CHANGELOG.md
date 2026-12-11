@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- IKEv2 with `ike-persist`: a connection with no usable saved session used an ephemeral UDP port instead of port 4500.
+- IKEv2: enable packet retramsmission for SA_INIT exchange.
+
 ## [6.7.2] - 2026-12-10
 
 ### Changed
@@ -1349,6 +1356,7 @@ Initial release.
 - `search-domains` option for additional search domains.
 - systemd service for running the client as a daemon.
 
+[Unreleased]: https://github.com/ancwrd1/snx-rs/compare/v6.7.2...HEAD
 [6.7.2]: https://github.com/ancwrd1/snx-rs/compare/v6.7.1...v6.7.2
 [6.7.1]: https://github.com/ancwrd1/snx-rs/compare/v6.7.0...v6.7.1
 [6.7.0]: https://github.com/ancwrd1/snx-rs/compare/v6.6.2...v6.7.0
