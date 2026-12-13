@@ -440,11 +440,21 @@ impl Ikev2TunnelConnector {
     }
 
     async fn handle_peer_requests(&mut self, timeout: Duration) -> anyhow::Result<()> {
-        while let Ok(Some(request)) = self.service.poll_request(timeout).await {
+        loop {
+            let request = match self.service.poll_request(timeout).await {
+                Ok(Some(request)) => request,
+                Ok(None) => break,
+                Err(e) => {
+                    warn!("Cannot receive a peer request: {:#}", e);
+                    break;
+                }
+            };
+
             let peer_request = self.service.handle_request(&request).await?;
             debug!("Peer request received: {:?}", peer_request);
             match peer_request {
                 PeerRequest::ChildSaRekeyed => self.apply_new_child_sa().await?,
+                PeerRequest::IkeSaRekeyed => self.apply_new_ike_sa(),
                 PeerRequest::Deleted => {
                     info!("Gateway deleted the SA, disconnecting tunnel");
                     return self.terminate_tunnel(true).await;
@@ -453,6 +463,20 @@ impl Ikev2TunnelConnector {
             }
         }
         Ok(())
+    }
+
+    fn apply_new_ike_sa(&mut self) {
+        self.ipsec_session.initiator_spi = self.session.initiator_spi();
+        self.ipsec_session.responder_spi = self.session.responder_spi();
+        self.ipsec_session.ike_timestamp =
+            Timestamp::from_second(self.session.timestamp() as i64).unwrap_or_else(|_| Timestamp::now());
+
+        debug!(
+            "New IKE SPI: {:016x}, {:016x}",
+            self.ipsec_session.initiator_spi, self.ipsec_session.responder_spi
+        );
+
+        self.persist_session();
     }
 
     async fn renew_address_lease(&mut self) -> anyhow::Result<()> {

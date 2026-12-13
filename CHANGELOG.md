@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - IKEv2 with `ike-persist`: a connection with no usable saved session used an ephemeral UDP port instead of port 4500.
 - IKEv2: enable packet retransmission for SA_INIT exchange.
+- IKEv2: tunnel dropping with "No ESP proposal we can key" when the gateway rekeys the IKE SA.
+- IKEv2: gateway notifications such as INVALID_SPI went unanswered, and the deletion of a child SA the gateway had just rekeyed ended the tunnel.
 
 ### Security
 

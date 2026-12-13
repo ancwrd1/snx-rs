@@ -3347,7 +3347,7 @@ checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 [[package]]
 name = "isakmp"
 version = "0.2.0"
-source = "git+https://github.com/ancwrd1/isakmp.git#1826d52700f1e366c0cc804022a6c15ac6b876b4"
+source = "git+https://github.com/ancwrd1/isakmp.git?branch=ike-rekey#13f169b0caaf873fd1881445be33a430c2fa7d0f"
 dependencies = [
  "anyhow",
  "async-trait",

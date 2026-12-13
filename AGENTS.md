@@ -86,7 +86,11 @@ Both connectors implement the same `TunnelConnector` trait and produce the same 
   XFRM decapsulates ESP on it (`UDP_ENCAP_ESPINUDP`), and in userspace mode the `isakmp` transport's reader hands ESP to
   the tunnel; each IKE message wakes the connector with `TunnelEvent::IkeMessagePending`. IKEv1 speaks IKE over TCPT,
   and its ESP socket is its own: the gateway's IKEv1 requests arrive there behind the Non-ESP Marker and reach the
-  connector as `TunnelEvent::RemoteControlData`. What is still missing: the tunnel is torn down when the IKE SA expires. Do not paper over that in `snxcore` — the fix belongs in `isakmp`.
+  connector as `TunnelEvent::RemoteControlData`. When the gateway rekeys the IKE SA, `isakmp` answers it and we become
+  the responder of the new SA (Initiator flag clear, Message IDs from 0); the old SA's keys are kept, selected by the
+  header SPIs, until the gateway deletes it. What is still missing is initiating that rekey ourselves: the tunnel is
+  torn down when the IKE SA expires without the gateway having rekeyed it. Do not paper over that in `snxcore` — the
+  fix belongs in `isakmp`.
 
 Anything both versions build identically (the client `Identity`, the CCC authentication blob, the `msg_obj` challenge
 parsing) belongs in `tunnel/ipsec/auth.rs`, not duplicated into the two connectors.
