@@ -15,7 +15,8 @@ use snxcore::{
     model::{
         CacheType,
         params::{
-            CertType, DEFAULT_PROFILE_UUID, DnsResolver, IkeVersion, NotificationLevel, TunnelParams, TunnelType,
+            CertType, DEFAULT_PROFILE_UUID, DnsResolver, IkeCertValidation, IkeVersion, NotificationLevel,
+            TunnelParams, TunnelType,
         },
         proto::{GatewayInformation, LoginOption},
     },
@@ -127,6 +128,19 @@ impl SettingsWindowController {
         self.scope
             .window
             .set_ike_versions(ModelRc::new(VecModel::from(ike_versions)));
+
+        let ike_cert_validations: Vec<SharedString> = [
+            IkeCertValidation::None,
+            IkeCertValidation::Fingerprints,
+            IkeCertValidation::TrustedAnchors,
+        ]
+        .iter()
+        .map(|v| v.as_i18n().into())
+        .collect();
+
+        self.scope
+            .window
+            .set_ike_cert_validations(ModelRc::new(VecModel::from(ike_cert_validations)));
 
         let dns_resolvers: Vec<SharedString> = [
             DnsResolver::AutoDetect,
@@ -581,6 +595,7 @@ fn load_profile_into_window(window: &SettingsWindow, state: &Rc<RefCell<Settings
     window.set_cert_id(params.cert_id.clone().unwrap_or_default().into());
     window.set_ca_cert(params.ca_cert.iter().map(|p| p.display().to_string()).join(",").into());
     window.set_ike_version_index(params.ike_version.as_u32() as i32);
+    window.set_ike_cert_validation_index(params.ike_cert_validation.as_u32() as i32);
     window.set_ike_lifetime(params.ike_lifetime.as_secs().to_string().into());
     window.set_ike_persist(params.ike_persist);
     window.set_no_keepalive(params.no_keepalive);
@@ -1059,6 +1074,7 @@ fn save_settings(window: &SettingsWindow, state: &Rc<RefCell<SettingsState>>) ->
         .map(|s| s.into())
         .collect();
     params.ike_version = (window.get_ike_version_index() as u32).into();
+    params.ike_cert_validation = (window.get_ike_cert_validation_index() as u32).into();
     params.ike_lifetime = Duration::from_secs(window.get_ike_lifetime().parse()?);
     params.ike_persist = window.get_ike_persist();
     params.no_keepalive = window.get_no_keepalive();

@@ -30,6 +30,7 @@ label-keychain = Uložiť heslo používateľa do úložiska kľúčov
 label-ike-lifetime = Životnosť IPsec IKE SA, sekundy
 label-ike-persist = Uložiť IPsec IKE reláciu a automaticky sa znova pripojiť
 label-ike-version = Verzia protokolu IKE
+label-ike-cert-validation = Overenie certifikátu brány IKE
 label-no-keepalive = Zakázať pakety keepalive IPsec
 label-port-knock = Povoliť NAT-T port knocking
 label-no-routing = Ignorovať všetky získané trasy
@@ -111,6 +112,7 @@ error-no-pkcs8 = Žiadna cesta PKCS8 PEM nie je poskytnutá
 error-no-pkcs11 = Žiadny PIN PKCS11 nie je poskytnutý
 error-untrusted-pkcs11-driver = Ovládač PKCS11 {$path} nie je dôveryhodný: použite názov knižnice alebo absolútnu cestu, ktorú môžu meniť iba správcovia
 error-cannot-read-cert = Nie je možné prečítať klientsky certifikát: {$path}
+error-cannot-read-ca-cert = Nie je možné načítať certifikát CA: {$path}
 error-no-ipsec-session = Žiadna IPsec relácia
 error-request-failed-error-code = Požiadavka zlyhala, kód chyby: {$error_code}
 error-no-root-privileges = Tento program musí byť spustený ako root používateľ!
@@ -154,6 +156,7 @@ error-no-office-mode-kernel-transport = Brána nepridelila adresu Office Mode, �
 error-identity-timeout = Časový limit pri čakaní na odpoveď identity, je typ prístupu správny?
 error-invalid-transport-type = Neplatný typ prenosu
 error-invalid-ike-version = Neplatná verzia IKE
+error-invalid-ike-cert-validation = Neplatný typ overenia certifikátu IKE
 error-invalid-dns-resolver = Neplatný prekladač DNS
 error-netns-shared-resolv-conf = systemd-resolved beží v inom sieťovom mennom priestore, ktorý zdieľa /etc/resolv.conf s týmto. Vytvorte pre menný priestor /etc/netns/<name>/resolv.conf alebo nastavte voľbu dns-resolver.
 error-invalid-tls-version-max = Neplatná maximálna verzia TLS
@@ -189,6 +192,11 @@ transport-type-udp = UDP TUN
 ike-version-autodetect = Automatická detekcia
 ike-version-1 = IKEv1
 ike-version-2 = IKEv2
+
+# IKE certificate validation
+ike-cert-validation-none = Žiadne
+ike-cert-validation-fingerprints = Odtlačky internej CA
+ike-cert-validation-trusted-anchors = Dôveryhodné koreňové certifikáty
 
 # DNS resolvers
 dns-resolver-autodetect = Automatická detekcia

@@ -131,6 +131,10 @@ pub fn ipv4net_to_string(ip: Ipv4Net) -> String {
     }
 }
 
+pub fn server_host(server_name: &str) -> &str {
+    server_name.split_once(':').map_or(server_name, |(host, _)| host)
+}
+
 pub fn server_name_with_port(server_name: &str, port: u16) -> Cow<'_, str> {
     if server_name.contains(':') {
         Cow::Borrowed(server_name)

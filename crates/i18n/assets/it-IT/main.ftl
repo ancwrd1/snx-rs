@@ -30,6 +30,7 @@ label-keychain = Memorizzare la password utente nel portachiavi
 label-ike-lifetime = Durata IPsec IKE SA, secondi
 label-ike-persist = Memorizza sessione IPsec IKE
 label-ike-version = Versione del protocollo IKE
+label-ike-cert-validation = Convalida del certificato del gateway IKE
 label-no-keepalive = Disabilita pacchetti keepalive IPsec
 label-port-knock = Abilita port knocking NAT-T
 label-no-routing = Ignora tutte le route acquisite
@@ -145,6 +146,7 @@ error-no-pkcs12 = Nessun percorso e password PKCS12 forniti
 error-no-pkcs11 = Nessun PIN PKCS11 fornito
 error-untrusted-pkcs11-driver = Il driver PKCS11 {$path} non è attendibile: usare un nome di libreria o un percorso assoluto modificabile solo dagli amministratori
 error-cannot-read-cert = Impossibile leggere il certificato client: {$path}
+error-cannot-read-ca-cert = Impossibile leggere il certificato della CA: {$path}
 error-no-ipv4 = Nessun indirizzo IPv4 per {$server}
 error-sysctl-not-converged = Sysctl non converge: {$entry}
 error-no-ipsec-session = Nessuna sessione IPsec
@@ -154,6 +156,7 @@ error-cannot-send-request = Impossibile inviare la richiesta al servizio
 error-cannot-read-reply = Impossibile leggere la risposta dal servizio
 error-invalid-transport-type = Tipo di trasporto non valido
 error-invalid-ike-version = Versione IKE non valida
+error-invalid-ike-cert-validation = Tipo di convalida del certificato IKE non valido
 error-invalid-dns-resolver = Resolver DNS non valido
 error-netns-shared-resolv-conf = systemd-resolved è in esecuzione in un altro namespace di rete che condivide /etc/resolv.conf con questo. Creare /etc/netns/<name>/resolv.conf per il namespace o impostare l'opzione dns-resolver.
 error-invalid-tls-version-max = Versione TLS massima non valida
@@ -189,6 +192,11 @@ transport-type-udp = UDP TUN
 ike-version-autodetect = Rilevamento automatico
 ike-version-1 = IKEv1
 ike-version-2 = IKEv2
+
+# IKE certificate validation
+ike-cert-validation-none = Nessuna
+ike-cert-validation-fingerprints = Impronte digitali della CA interna
+ike-cert-validation-trusted-anchors = Certificati radice attendibili
 
 # DNS resolvers
 dns-resolver-autodetect = Rilevamento automatico

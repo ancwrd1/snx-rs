@@ -86,11 +86,7 @@ impl Ikev2TunnelConnector {
 
         let socket = UdpSocket::bind("0.0.0.0:0").await?;
 
-        let host = if let Some((host, _)) = params.server_name.split_once(':') {
-            host
-        } else {
-            &params.server_name
-        };
+        let host = util::server_host(&params.server_name);
 
         socket
             .connect(&format!("{host}:{}", info.connectivity_info.natt_port))
@@ -246,8 +242,10 @@ impl Ikev2TunnelConnector {
             .do_auth(Ikev2AuthRequest {
                 username,
                 auth_blob: auth_blob.to_string(),
-                address: None,
                 machine_name,
+                certificate_validation: auth::certificate_validation(&self.params, &info).await?,
+                server_name: Some(util::server_host(&self.params.server_name).to_owned()),
+                server_ip: Some(info.connectivity_info.server_ip),
             })
             .await?;
 

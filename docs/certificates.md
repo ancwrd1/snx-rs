@@ -6,6 +6,13 @@ The following parameters control certificate validation during TLS and IKE excha
 
 * `ca-cert`: Comma-separated list of paths to PEM or DER files which contain custom CA root certificates
 * `ignore-server-cert`: true|false. Disable all TLS certificate checks. Insecure and not recommended. Default is false.
+* `ike-cert-validation`: how the IPsec gateway certificate received during the IKE exchange is validated, for both IKEv1 and IKEv2:
+  - `fingerprints` - the default. One of the certificates sent by the gateway must match an internal CA fingerprint
+    published by the gateway. When the gateway publishes no fingerprints, the certificate is not validated.
+  - `trusted-anchors` - the gateway certificate must chain to a root in the system certificate store or in `ca-cert`,
+    and must be valid for the `server-name` host or the IP address the gateway reports in its connectivity information. A Check Point internal CA root must be
+    added to `ca-cert`, and the gateway certificate must list the host name or IP address in its subject alternative names.
+  - `none` - no validation. Insecure and not recommended.
 
 Note that enabling the insecure option may compromise the channel security.
 

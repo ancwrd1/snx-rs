@@ -30,6 +30,7 @@ label-keychain = Almacenar la contraseña del usuario en el llavero
 label-ike-lifetime = Tiempo de vida de IPsec IKE SA, segundos
 label-ike-persist = Guardar sesión IPsec IKE
 label-ike-version = Versión del protocolo IKE
+label-ike-cert-validation = Validación del certificado de la puerta de enlace IKE
 label-no-keepalive = Desactivar paquetes keepalive IPsec
 label-port-knock = Activar port knocking NAT-T
 label-no-routing = Ignorar todas las rutas adquiridas
@@ -145,6 +146,7 @@ error-no-pkcs12 = No se ha proporcionado la ruta y contraseña PKCS12
 error-no-pkcs11 = No se ha proporcionado el PIN PKCS11
 error-untrusted-pkcs11-driver = El controlador PKCS11 {$path} no es de confianza: utilice un nombre de biblioteca o una ruta absoluta que solo los administradores puedan modificar
 error-cannot-read-cert = No se puede leer el certificado de cliente: {$path}
+error-cannot-read-ca-cert = No se puede leer el certificado de la CA: {$path}
 error-no-ipv4 = No hay dirección IPv4 para {$server}
 error-sysctl-not-converged = Sysctl no convergió: {$entry}
 error-no-ipsec-session = No hay sesión IPsec
@@ -154,6 +156,7 @@ error-cannot-send-request = No se puede enviar la solicitud al servicio
 error-cannot-read-reply = No se puede leer la respuesta del servicio
 error-invalid-transport-type = Tipo de transporte no válido
 error-invalid-ike-version = Versión de IKE no válida
+error-invalid-ike-cert-validation = Tipo de validación de certificado IKE no válido
 error-invalid-dns-resolver = Resolvedor DNS no válido
 error-netns-shared-resolv-conf = systemd-resolved se ejecuta en otro espacio de nombres de red que comparte /etc/resolv.conf con este. Cree /etc/netns/<name>/resolv.conf para el espacio de nombres o establezca la opción dns-resolver.
 error-invalid-tls-version-max = Versión máxima de TLS no válida
@@ -189,6 +192,11 @@ transport-type-udp = UDP TUN
 ike-version-autodetect = Detección automática
 ike-version-1 = IKEv1
 ike-version-2 = IKEv2
+
+# IKE certificate validation
+ike-cert-validation-none = Ninguna
+ike-cert-validation-fingerprints = Huellas digitales de la CA interna
+ike-cert-validation-trusted-anchors = Certificados raíz de confianza
 
 # DNS resolvers
 dns-resolver-autodetect = Detección automática

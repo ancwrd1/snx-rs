@@ -455,6 +455,65 @@ impl From<u32> for IkeVersion {
 }
 
 #[derive(Debug, Default, Clone, Copy, Eq, PartialEq, Serialize, Deserialize)]
+pub enum IkeCertValidation {
+    None,
+    #[default]
+    Fingerprints,
+    TrustedAnchors,
+}
+
+impl IkeCertValidation {
+    pub fn as_i18n(&self) -> String {
+        match self {
+            Self::None => tr!("ike-cert-validation-none"),
+            Self::Fingerprints => tr!("ike-cert-validation-fingerprints"),
+            Self::TrustedAnchors => tr!("ike-cert-validation-trusted-anchors"),
+        }
+    }
+
+    pub fn as_u32(&self) -> u32 {
+        match self {
+            Self::None => 0,
+            Self::Fingerprints => 1,
+            Self::TrustedAnchors => 2,
+        }
+    }
+}
+
+impl fmt::Display for IkeCertValidation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::None => write!(f, "none"),
+            Self::Fingerprints => write!(f, "fingerprints"),
+            Self::TrustedAnchors => write!(f, "trusted-anchors"),
+        }
+    }
+}
+
+impl FromStr for IkeCertValidation {
+    type Err = anyhow::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "none" => Ok(Self::None),
+            "fingerprints" => Ok(Self::Fingerprints),
+            "trusted-anchors" => Ok(Self::TrustedAnchors),
+            _ => Err(anyhow!(tr!("error-invalid-ike-cert-validation"))),
+        }
+    }
+}
+
+impl From<u32> for IkeCertValidation {
+    fn from(value: u32) -> Self {
+        match value {
+            0 => Self::None,
+            2 => Self::TrustedAnchors,
+            _ => Self::Fingerprints,
+        }
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy, Eq, PartialEq, Serialize, Deserialize)]
 pub enum DnsResolver {
     #[default]
     AutoDetect,
@@ -676,6 +735,8 @@ pub struct TunnelParams {
     pub if_name: Option<String>,
     pub keychain: bool,
     pub ike_version: IkeVersion,
+    #[serde(default)]
+    pub ike_cert_validation: IkeCertValidation,
     pub ike_lifetime: Duration,
     pub ike_persist: bool,
     pub client_mode: String,
@@ -739,6 +800,7 @@ impl Default for TunnelParams {
             if_name: None,
             keychain: false,
             ike_version: IkeVersion::default(),
+            ike_cert_validation: IkeCertValidation::default(),
             ike_lifetime: DEFAULT_IKE_LIFETIME,
             ike_persist: false,
             client_mode: TunnelType::IPsec.as_client_mode().to_owned(),
@@ -799,6 +861,7 @@ impl PartialEq for TunnelParams {
             && self.if_name == other.if_name
             && self.keychain == other.keychain
             && self.ike_version == other.ike_version
+            && self.ike_cert_validation == other.ike_cert_validation
             && self.ike_lifetime == other.ike_lifetime
             && self.ike_persist == other.ike_persist
             && self.client_mode == other.client_mode
@@ -886,6 +949,7 @@ impl TunnelParams {
                 "if-name" => params.if_name = Some(v),
                 "keychain" => params.keychain = v.parse().unwrap_or_default(),
                 "ike-version" => params.ike_version = v.parse().unwrap_or_default(),
+                "ike-cert-validation" => params.ike_cert_validation = v.parse().unwrap_or_default(),
                 "ike-lifetime" => {
                     params.ike_lifetime = v.parse::<u64>().ok().map_or(DEFAULT_IKE_LIFETIME, Duration::from_secs);
                 }
@@ -1008,6 +1072,7 @@ impl TunnelParams {
         }
         writeln!(buf, "keychain={}", self.keychain)?;
         writeln!(buf, "ike-version={}", self.ike_version)?;
+        writeln!(buf, "ike-cert-validation={}", self.ike_cert_validation)?;
         writeln!(buf, "ike-lifetime={}", self.ike_lifetime.as_secs())?;
         writeln!(buf, "ike-persist={}", self.ike_persist)?;
         writeln!(buf, "log-level={}", self.log_level)?;
@@ -1127,6 +1192,7 @@ mod tests {
             if_name: Some("ifname".to_string()),
             keychain: false,
             ike_version: IkeVersion::V2,
+            ike_cert_validation: IkeCertValidation::TrustedAnchors,
             ike_lifetime: Duration::from_secs(100),
             ike_persist: true,
             client_mode: "client_mode".to_string(),

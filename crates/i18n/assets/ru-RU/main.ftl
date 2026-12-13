@@ -30,6 +30,7 @@ label-keychain = Хранить пароль пользователя в хра�
 label-ike-lifetime = Время жизни IPsec IKE SA, секунды
 label-ike-persist = Сохранять сессию IPsec IKE и переподключаться автоматически
 label-ike-version = Версия протокола IKE
+label-ike-cert-validation = Проверка сертификата шлюза IKE
 label-no-keepalive = Отключить пакеты keepalive IPsec
 label-port-knock = Включить NAT-T port knocking
 label-no-routing = Игнорировать все полученные маршруты
@@ -111,6 +112,7 @@ error-no-pkcs8 = Не указан путь к PKCS8 PEM
 error-no-pkcs11 = Не указан PIN-код PKCS11
 error-untrusted-pkcs11-driver = Драйвер PKCS11 {$path} не является доверенным: укажите имя библиотеки или абсолютный путь, который могут изменять только администраторы
 error-cannot-read-cert = Не удаётся прочитать клиентский сертификат: {$path}
+error-cannot-read-ca-cert = Не удалось прочитать сертификат CA: {$path}
 error-no-ipsec-session = Нет сессии IPsec
 error-request-failed-error-code = Ошибка запроса, код ошибки: {$error_code}
 error-no-root-privileges = Эта программа должна быть запущена с правами root!
@@ -154,6 +156,7 @@ error-no-office-mode-kernel-transport = Шлюз не назначил адре�
 error-identity-timeout = Таймаут при ожидании ответа идентификации, правильный ли тип входа?
 error-invalid-transport-type = Неверный тип транспорта
 error-invalid-ike-version = Неверная версия IKE
+error-invalid-ike-cert-validation = Недопустимый тип проверки сертификата IKE
 error-invalid-dns-resolver = Неверный DNS-резолвер
 error-netns-shared-resolv-conf = systemd-resolved работает в другом сетевом пространстве имён, которое использует общий /etc/resolv.conf с текущим. Создайте /etc/netns/<name>/resolv.conf для пространства имён или задайте параметр dns-resolver.
 error-invalid-tls-version-max = Неверная максимальная версия TLS
@@ -189,6 +192,11 @@ transport-type-udp = UDP TUN
 ike-version-autodetect = Автоопределение
 ike-version-1 = IKEv1
 ike-version-2 = IKEv2
+
+# IKE certificate validation
+ike-cert-validation-none = Нет
+ike-cert-validation-fingerprints = Отпечатки внутреннего CA
+ike-cert-validation-trusted-anchors = Доверенные корневые сертификаты
 
 # DNS resolvers
 dns-resolver-autodetect = Автоопределение

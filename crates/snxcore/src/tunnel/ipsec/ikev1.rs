@@ -122,11 +122,7 @@ impl Ikev1TunnelConnector {
 
         let socket = UdpSocket::bind("0.0.0.0:0").await?;
 
-        let host = if let Some((host, _)) = params.server_name.split_once(':') {
-            host
-        } else {
-            &params.server_name
-        };
+        let host = util::server_host(&params.server_name);
 
         socket
             .connect(&format!("{host}:{}", info.connectivity_info.natt_port))
@@ -624,19 +620,13 @@ impl TunnelConnector for Ikev1TunnelConnector {
 
         trace!("Authentication blob: {}", realm_expr);
 
-        let internal_ca_fingerprints = info
-            .connectivity_info
-            .internal_ca_fingerprint
-            .values()
-            .flat_map(|fp| util::snx_deobfuscate(fp).ok())
-            .map(|v| String::from_utf8_lossy(&v).into_owned())
-            .collect();
-
         let identity_request = IdentityRequest {
             auth_blob: realm_expr.to_string(),
+            certificate_validation: auth::certificate_validation(&self.params, &info).await?,
+            server_name: Some(util::server_host(&self.params.server_name).to_owned()),
+            server_ip: Some(info.connectivity_info.server_ip),
             with_mfa: info
                 .is_multi_factor_login_type(&self.params.login_type, self.params.user_defined_factor.as_deref()),
-            internal_ca_fingerprints,
         };
 
         let reply = self

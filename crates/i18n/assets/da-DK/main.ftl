@@ -30,6 +30,7 @@ label-keychain = Gem brugeradgangskode i nøgleringen
 label-ike-lifetime = IPsec IKE SA-levetid, sekunder
 label-ike-persist = Gem IPsec IKE-session
 label-ike-version = IKE-protokolversion
+label-ike-cert-validation = Validering af IKE-gatewaycertifikat
 label-no-keepalive = Deaktiver IPsec keepalive-pakker
 label-port-knock = Aktiver NAT-T port knocking
 label-no-routing = Ignorer alle modtagne ruter
@@ -111,6 +112,7 @@ error-no-pkcs8 = Ingen PKCS8 PEM-sti angivet
 error-no-pkcs11 = Ingen PKCS11 PIN angivet
 error-untrusted-pkcs11-driver = PKCS11-driveren {$path} er ikke betroet: brug et biblioteksnavn eller en absolut sti, som kun administratorer kan ændre
 error-cannot-read-cert = Kan ikke læse klientcertifikatet: {$path}
+error-cannot-read-ca-cert = Kan ikke læse CA-certifikatet: {$path}
 error-no-ipsec-session = Ingen IPsec-session
 error-request-failed-error-code = Anmodning mislykkedes, feilkode: {$error_code}
 error-no-root-privileges = Dette program skal køres som root-bruger!
@@ -154,6 +156,7 @@ error-probing-failed = Sondering mislykkedes, serveren er ikke tilgængelig via 
 error-no-connector-for-challenge-code = Ingen connector til at sende challenge-koden til!
 error-invalid-transport-type = Ugyldig transporttype
 error-invalid-ike-version = Ugyldig IKE-version
+error-invalid-ike-cert-validation = Ugyldig type af IKE-certifikatvalidering
 error-invalid-dns-resolver = Ugyldig DNS-resolver
 error-netns-shared-resolv-conf = systemd-resolved kører i et andet netværksnavnerum, som deler /etc/resolv.conf med dette. Opret /etc/netns/<name>/resolv.conf for navnerummet, eller angiv indstillingen dns-resolver.
 error-invalid-tls-version-max = Ugyldig maksimal TLS-version
@@ -189,6 +192,11 @@ transport-type-udp = UDP TUN
 ike-version-autodetect = Automatisk registrering
 ike-version-1 = IKEv1
 ike-version-2 = IKEv2
+
+# IKE certificate validation
+ike-cert-validation-none = Ingen
+ike-cert-validation-fingerprints = Fingeraftryk for intern CA
+ike-cert-validation-trusted-anchors = Betroede rodcertifikater
 
 # DNS resolvers
 dns-resolver-autodetect = Automatisk registrering

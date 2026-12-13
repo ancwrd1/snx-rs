@@ -30,6 +30,7 @@ label-keychain = Tallenna käyttäjän salasana avainketjuun
 label-ike-lifetime = IPsec IKE SA -elinaika, sekuntia
 label-ike-persist = Tallenna IPsec IKE -istunto
 label-ike-version = IKE-protokollan versio
+label-ike-cert-validation = IKE-yhdyskäytävän varmenteen tarkistus
 label-no-keepalive = Poista IPsec keepalive-paketit käytöstä
 label-port-knock = Ota NAT-T port knocking käyttöön
 label-no-routing = Ohita kaikki vastaanotetut reitit
@@ -111,6 +112,7 @@ error-no-pkcs8 = Ei PKCS8 PEM-polku annettu
 error-no-pkcs11 = Ei PKCS11 PIN-koodia annettu
 error-untrusted-pkcs11-driver = PKCS11-ajuri {$path} ei ole luotettu: käytä kirjaston nimeä tai absoluuttista polkua, jota vain järjestelmänvalvojat voivat muokata
 error-cannot-read-cert = Asiakasvarmennetta ei voi lukea: {$path}
+error-cannot-read-ca-cert = CA-varmennetta ei voi lukea: {$path}
 error-no-ipsec-session = Ei IPsec-istuntoa
 error-request-failed-error-code = Pyyntö epäonnistui, virhekoodi: {$error_code}
 error-no-root-privileges = Tämä ohjelma pitää ajaa root-käyttäjänä!
@@ -154,6 +156,7 @@ error-no-office-mode-kernel-transport = Yhdyskäytävä ei määrittänyt Office
 error-identity-timeout = Aikakatkaisu odottaessa identiteettivastausta, onko kirjautumistyyppi oikea?
 error-invalid-transport-type = Virheellinen kuljetustyyppi
 error-invalid-ike-version = Virheellinen IKE-versio
+error-invalid-ike-cert-validation = Virheellinen IKE-varmenteen tarkistustapa
 error-invalid-dns-resolver = Virheellinen DNS-selvitin
 error-netns-shared-resolv-conf = systemd-resolved toimii toisessa verkkonimiavaruudessa, joka jakaa tiedoston /etc/resolv.conf tämän kanssa. Luo nimiavaruudelle /etc/netns/<name>/resolv.conf tai aseta dns-resolver-asetus.
 error-invalid-tls-version-max = Virheellinen TLS-enimmäisversio
@@ -189,6 +192,11 @@ transport-type-udp = UDP TUN
 ike-version-autodetect = Automaattinen tunnistus
 ike-version-1 = IKEv1
 ike-version-2 = IKEv2
+
+# IKE certificate validation
+ike-cert-validation-none = Ei mitään
+ike-cert-validation-fingerprints = Sisäisen CA:n sormenjäljet
+ike-cert-validation-trusted-anchors = Luotetut juurivarmenteet
 
 # DNS resolvers
 dns-resolver-autodetect = Automaattinen tunnistus

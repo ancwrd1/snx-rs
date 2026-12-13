@@ -90,6 +90,8 @@ export component SettingsWindow inherits Window {
     in-out property <int> transport-type-index: 0;
     in property <[string]> ike-versions: [];
     in-out property <int> ike-version-index: 0;
+    in property <[string]> ike-cert-validations: [];
+    in-out property <int> ike-cert-validation-index: 0;
 
     // misc
     in-out property <string> password-factor;
@@ -725,6 +727,17 @@ export component SettingsWindow inherits Window {
                                         ComboBox {
                                             model: root.ike-versions;
                                             current-index <=> root.ike-version-index;
+                                            min-width: root.min-form-width;
+                                        }
+                                    }
+
+                                    FormDivider { }
+
+                                    FormStackRow {
+                                        label: Tr.label-ike-cert-validation;
+                                        ComboBox {
+                                            model: root.ike-cert-validations;
+                                            current-index <=> root.ike-cert-validation-index;
                                             min-width: root.min-form-width;
                                         }
                                     }

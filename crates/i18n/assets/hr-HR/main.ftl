@@ -30,6 +30,7 @@ label-keychain = Spremi korisničku lozinku u privjesak za ključeve
 label-ike-lifetime = Životni vijek IPsec IKE SA, sekunde
 label-ike-persist = Spremi IPsec IKE sesiju
 label-ike-version = Verzija IKE protokola
+label-ike-cert-validation = Provjera certifikata IKE pristupnika
 label-no-keepalive = Onemogući IPsec keepalive pakete
 label-port-knock = Omogući NAT-T port knocking
 label-no-routing = Zanemari sve dobivene rute
@@ -111,6 +112,7 @@ error-no-pkcs8 = Nije navedena PKCS8 PEM putanja
 error-no-pkcs11 = Nije naveden PKCS11 pin
 error-untrusted-pkcs11-driver = Upravljački program PKCS11 {$path} nije pouzdan: koristite naziv biblioteke ili apsolutnu putanju koju mogu mijenjati samo administratori
 error-cannot-read-cert = Nije moguće pročitati klijentski certifikat: {$path}
+error-cannot-read-ca-cert = Nije moguće pročitati CA certifikat: {$path}
 error-no-ipsec-session = Nema IPsec sesije
 error-request-failed-error-code = Zahtjev nije uspio, kod greške: {$error_code}
 error-no-root-privileges = Ovaj program treba pokrenuti kao root korisnik!
@@ -154,6 +156,7 @@ error-no-office-mode-kernel-transport = Pristupnik nije dodijelio Office Mode ad
 error-identity-timeout = Istek vremena čekanja na odgovor identiteta, je li tip prijave ispravan?
 error-invalid-transport-type = Nevažeća vrsta prijenosa
 error-invalid-ike-version = Nevažeća verzija IKE-a
+error-invalid-ike-cert-validation = Nevažeća vrsta provjere IKE certifikata
 error-invalid-dns-resolver = Nevažeći DNS razrješivač
 error-netns-shared-resolv-conf = systemd-resolved radi u drugom mrežnom imenskom prostoru koji s ovim dijeli /etc/resolv.conf. Stvorite /etc/netns/<name>/resolv.conf za imenski prostor ili postavite opciju dns-resolver.
 error-invalid-tls-version-max = Nevažeća maksimalna TLS verzija
@@ -189,6 +192,11 @@ transport-type-udp = UDP TUN
 ike-version-autodetect = Automatsko otkrivanje
 ike-version-1 = IKEv1
 ike-version-2 = IKEv2
+
+# IKE certificate validation
+ike-cert-validation-none = Nema
+ike-cert-validation-fingerprints = Otisci interne CA
+ike-cert-validation-trusted-anchors = Pouzdani korijenski certifikati
 
 # DNS resolvers
 dns-resolver-autodetect = Automatsko otkrivanje

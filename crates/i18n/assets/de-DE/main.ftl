@@ -30,6 +30,7 @@ label-keychain = Benutzerpasswort im Schlüsselbund speichern
 label-ike-lifetime = IPsec IKE SA-Lebensdauer, Sekunden
 label-ike-persist = IPsec-IKE-Sitzung speichern
 label-ike-version = IKE-Protokollversion
+label-ike-cert-validation = Validierung des IKE-Gateway-Zertifikats
 label-no-keepalive = IPsec Keepalive-Pakete deaktivieren
 label-port-knock = NAT-T Port Knocking aktivieren
 label-no-routing = Alle erworbenen Routen ignorieren
@@ -111,6 +112,7 @@ error-no-pkcs8 = Kein PKCS8 PEM-Pfad angegeben
 error-no-pkcs11 = Kein PKCS11-PIN angegeben
 error-untrusted-pkcs11-driver = Der PKCS11-Treiber {$path} ist nicht vertrauenswürdig: Verwenden Sie einen Bibliotheksnamen oder einen absoluten Pfad, den nur Administratoren ändern können
 error-cannot-read-cert = Das Client-Zertifikat kann nicht gelesen werden: {$path}
+error-cannot-read-ca-cert = CA-Zertifikat kann nicht gelesen werden: {$path}
 error-no-ipsec-session = Keine IPsec-Sitzung
 error-request-failed-error-code = Anfrage fehlgeschlagen, Fehlercode: {$error_code}
 error-no-root-privileges = Dieses Programm muss als Root-Benutzer ausgeführt werden!
@@ -154,6 +156,7 @@ error-no-office-mode-kernel-transport = Das Gateway hat keine Office-Mode-Adress
 error-identity-timeout = Timeout beim Warten auf Identitätsantwort, ist der Anmeldetyp korrekt?
 error-invalid-transport-type = Ungültiger Transporttyp
 error-invalid-ike-version = Ungültige IKE-Version
+error-invalid-ike-cert-validation = Ungültiger Typ der IKE-Zertifikatsvalidierung
 error-invalid-dns-resolver = Ungültiger DNS-Resolver
 error-netns-shared-resolv-conf = systemd-resolved läuft in einem anderen Netzwerk-Namespace, der /etc/resolv.conf mit diesem teilt. Erstellen Sie /etc/netns/<name>/resolv.conf für den Namespace oder setzen Sie die Option dns-resolver.
 error-invalid-tls-version-max = Ungültige maximale TLS-Version
@@ -189,6 +192,11 @@ transport-type-udp = UDP TUN
 ike-version-autodetect = Automatisch erkennen
 ike-version-1 = IKEv1
 ike-version-2 = IKEv2
+
+# IKE certificate validation
+ike-cert-validation-none = Keine
+ike-cert-validation-fingerprints = Fingerabdrücke der internen CA
+ike-cert-validation-trusted-anchors = Vertrauenswürdige Stammzertifikate
 
 # DNS resolvers
 dns-resolver-autodetect = Automatisch erkennen

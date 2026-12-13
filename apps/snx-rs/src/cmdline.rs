@@ -3,7 +3,8 @@ use std::{net::Ipv4Addr, path::PathBuf, time::Duration};
 use clap::Parser;
 use ipnet::Ipv4Net;
 use snxcore::model::params::{
-    CertType, DnsResolver, IkeVersion, OperationMode, TlsVersion, TransportType, TunnelParams, TunnelType,
+    CertType, DnsResolver, IkeCertValidation, IkeVersion, OperationMode, TlsVersion, TransportType, TunnelParams,
+    TunnelType,
 };
 use tracing::level_filters::LevelFilter;
 
@@ -186,6 +187,12 @@ pub struct CmdlineParams {
 
     #[clap(long = "ike-version", help = "IKE protocol version [auto, 1, 2]")]
     pub ike_version: Option<IkeVersion>,
+
+    #[clap(
+        long = "ike-cert-validation",
+        help = "IKE gateway certificate validation [none, fingerprints, trusted-anchors]"
+    )]
+    pub ike_cert_validation: Option<IkeCertValidation>,
 
     #[clap(long = "ike-lifetime", short = 'L', help = "IPsec IKE lifetime in seconds")]
     pub ike_lifetime: Option<u64>,
@@ -393,6 +400,10 @@ impl CmdlineParams {
 
         if let Some(ike_version) = self.ike_version {
             other.ike_version = ike_version;
+        }
+
+        if let Some(ike_cert_validation) = self.ike_cert_validation {
+            other.ike_cert_validation = ike_cert_validation;
         }
 
         if let Some(ike_lifetime) = self.ike_lifetime {

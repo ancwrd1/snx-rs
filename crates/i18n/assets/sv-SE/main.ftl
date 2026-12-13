@@ -30,6 +30,7 @@ label-keychain = Spara användarlösenord i nyckelringen
 label-ike-lifetime = IPsec IKE SA-livstid, sekunder
 label-ike-persist = Spara IPsec IKE-session och återanslut automatiskt
 label-ike-version = IKE-protokollversion
+label-ike-cert-validation = Validering av IKE-gatewaycertifikat
 label-no-keepalive = Inaktivera IPsec keepalive-paket
 label-port-knock = Aktivera NAT-T port knocking
 label-no-routing = Ignorera alla erhållna rutter
@@ -111,6 +112,7 @@ error-no-pkcs8 = Ingen PKCS8 PEM-sökväg angiven
 error-no-pkcs11 = Ingen PKCS11 PIN angiven
 error-untrusted-pkcs11-driver = PKCS11-drivrutinen {$path} är inte betrodd: använd ett biblioteksnamn eller en absolut sökväg som endast administratörer kan ändra
 error-cannot-read-cert = Kan inte läsa klientcertifikatet: {$path}
+error-cannot-read-ca-cert = Det går inte att läsa CA-certifikatet: {$path}
 error-no-ipsec-session = Ingen IPsec-session
 error-request-failed-error-code = Förfrågan misslyckades, felkod: {$error_code}
 error-no-root-privileges = Detta program måste köras som root-användare!
@@ -154,6 +156,7 @@ error-no-office-mode-kernel-transport = Gatewayen tilldelade ingen Office Mode-a
 error-identity-timeout = Timeout vid väntan på identitetssvar, är åtkomsttypen korrekt?
 error-invalid-transport-type = Ogiltig transporttyp
 error-invalid-ike-version = Ogiltig IKE-version
+error-invalid-ike-cert-validation = Ogiltig typ av IKE-certifikatvalidering
 error-invalid-dns-resolver = Ogiltig DNS-resolver
 error-netns-shared-resolv-conf = systemd-resolved körs i ett annat nätverksnamnområde som delar /etc/resolv.conf med detta. Skapa /etc/netns/<name>/resolv.conf för namnområdet eller ange alternativet dns-resolver.
 error-invalid-tls-version-max = Ogiltig maximal TLS-version
@@ -189,6 +192,11 @@ transport-type-udp = UDP TUN
 ike-version-autodetect = Automatisk identifiering
 ike-version-1 = IKEv1
 ike-version-2 = IKEv2
+
+# IKE certificate validation
+ike-cert-validation-none = Ingen
+ike-cert-validation-fingerprints = Fingeravtryck för intern CA
+ike-cert-validation-trusted-anchors = Betrodda rotcertifikat
 
 # DNS resolvers
 dns-resolver-autodetect = Automatisk identifiering

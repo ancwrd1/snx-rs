@@ -30,6 +30,7 @@ label-keychain = Lagre brukerpassord i nøkkelringen
 label-ike-lifetime = IPsec IKE SA-levetid, sekunder
 label-ike-persist = Lagre IPsec IKE-økt
 label-ike-version = IKE-protokollversjon
+label-ike-cert-validation = Validering av IKE-gatewaysertifikat
 label-no-keepalive = Deaktiver IPsec keepalive-pakker
 label-port-knock = Aktiver NAT-T port knocking
 label-no-routing = Ignorer alle mottatte ruter
@@ -111,6 +112,7 @@ error-no-pkcs8 = Ingen PKCS8 PEM-sti oppgitt
 error-no-pkcs11 = Ingen PKCS11 PIN oppgitt
 error-untrusted-pkcs11-driver = PKCS11-driveren {$path} er ikke klarert: bruk et biblioteknavn eller en absolutt sti som bare administratorer kan endre
 error-cannot-read-cert = Kan ikke lese klientsertifikatet: {$path}
+error-cannot-read-ca-cert = Kan ikke lese CA-sertifikatet: {$path}
 error-no-ipsec-session = Ingen IPsec-økt
 error-request-failed-error-code = Forespørsel mislyktes, feilkode: {$error_code}
 error-no-root-privileges = Dette programmet må kjøres som root-bruker!
@@ -154,6 +156,7 @@ error-no-office-mode-kernel-transport = Gatewayen tildelte ingen Office Mode-adr
 error-identity-timeout = Timeout mens du venter på identitetssvar, er tilgangstypen korrekt?
 error-invalid-transport-type = Ugyldig transporttype
 error-invalid-ike-version = Ugyldig IKE-versjon
+error-invalid-ike-cert-validation = Ugyldig type IKE-sertifikatvalidering
 error-invalid-dns-resolver = Ugyldig DNS-resolver
 error-netns-shared-resolv-conf = systemd-resolved kjører i et annet nettverksnavnerom som deler /etc/resolv.conf med dette. Opprett /etc/netns/<name>/resolv.conf for navnerommet, eller angi alternativet dns-resolver.
 error-invalid-tls-version-max = Ugyldig maksimal TLS-versjon
@@ -189,6 +192,11 @@ transport-type-udp = UDP TUN
 ike-version-autodetect = Automatisk oppdag
 ike-version-1 = IKEv1
 ike-version-2 = IKEv2
+
+# IKE certificate validation
+ike-cert-validation-none = Ingen
+ike-cert-validation-fingerprints = Fingeravtrykk for intern CA
+ike-cert-validation-trusted-anchors = Klarerte rotsertifikater
 
 # DNS resolvers
 dns-resolver-autodetect = Automatisk oppdag

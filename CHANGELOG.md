@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- IPsec: `ike-cert-validation` option (none, fingerprints, trusted-anchors) selects how the gateway certificate is validated during the IKE exchange. IKEv2 now validates it too, by internal CA fingerprints by default.
+
 ### Fixed
 
 - IKEv2 with `ike-persist`: a connection with no usable saved session used an ephemeral UDP port instead of port 4500.

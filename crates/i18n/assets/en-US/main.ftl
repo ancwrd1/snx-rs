@@ -30,6 +30,7 @@ label-keychain = Store user password in the keychain
 label-ike-lifetime = IPsec IKE SA lifetime, seconds
 label-ike-persist = Save IPsec IKE session and reconnect automatically
 label-ike-version = IKE protocol version
+label-ike-cert-validation = IKE gateway certificate validation
 label-no-keepalive = Disable IPsec keepalive packets
 label-port-knock = Enable NAT-T port knocking
 label-no-routing = Ignore all acquired routes
@@ -111,6 +112,7 @@ error-no-pkcs8 = No PKCS8 PEM path provided
 error-no-pkcs11 = No PKCS11 pin provided
 error-untrusted-pkcs11-driver = The PKCS11 driver {$path} is not trusted: use a library name or an absolute path that only administrators can modify
 error-cannot-read-cert = Cannot read the client certificate: {$path}
+error-cannot-read-ca-cert = Cannot read the CA certificate: {$path}
 error-no-ipsec-session = No IPsec session
 error-request-failed-error-code = Request failed, error code: {$error_code}
 error-no-root-privileges = This program should be run as a root user!
@@ -154,6 +156,7 @@ error-no-office-mode-kernel-transport = The gateway assigned no Office Mode addr
 error-identity-timeout = Timeout while waiting for identity response, is the login type correct?
 error-invalid-transport-type = Invalid transport type
 error-invalid-ike-version = Invalid IKE version
+error-invalid-ike-cert-validation = Invalid IKE certificate validation type
 error-invalid-dns-resolver = Invalid DNS resolver
 error-netns-shared-resolv-conf = systemd-resolved runs in another network namespace which shares /etc/resolv.conf with this one. Create /etc/netns/<name>/resolv.conf for the namespace or set the dns-resolver option.
 error-invalid-tls-version-max = Invalid maximum TLS version
@@ -189,6 +192,11 @@ transport-type-udp = UDP TUN
 ike-version-autodetect = Autodetect
 ike-version-1 = IKEv1
 ike-version-2 = IKEv2
+
+# IKE certificate validation
+ike-cert-validation-none = None
+ike-cert-validation-fingerprints = Internal CA fingerprints
+ike-cert-validation-trusted-anchors = Trusted root certificates
 
 # DNS resolvers
 dns-resolver-autodetect = Autodetect

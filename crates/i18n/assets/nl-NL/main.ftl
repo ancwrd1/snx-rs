@@ -30,6 +30,7 @@ label-keychain = Gebruikerswachtwoord opslaan in de sleutelhanger
 label-ike-lifetime = IPsec IKE SA-levensduur, seconden
 label-ike-persist = IPsec IKE-sessie opslaan
 label-ike-version = IKE-protocolversie
+label-ike-cert-validation = Validatie van het IKE-gatewaycertificaat
 label-no-keepalive = IPsec keepalive-pakketten uitschakelen
 label-port-knock = NAT-T port knocking inschakelen
 label-no-routing = Alle verkregen routes negeren
@@ -151,9 +152,11 @@ error-no-pkcs8 = Geen PKCS8 PEM-pad opgegeven
 error-no-pkcs11 = Geen PKCS11 PIN opgegeven
 error-untrusted-pkcs11-driver = Het PKCS11-stuurprogramma {$path} wordt niet vertrouwd: gebruik een bibliotheeknaam of een absoluut pad dat alleen beheerders kunnen wijzigen
 error-cannot-read-cert = Kan het clientcertificaat niet lezen: {$path}
+error-cannot-read-ca-cert = Kan het CA-certificaat niet lezen: {$path}
 error-no-ipsec-session = Geen IPsec-sessie
 error-invalid-transport-type = Ongeldig transporttype
 error-invalid-ike-version = Ongeldige IKE-versie
+error-invalid-ike-cert-validation = Ongeldig type IKE-certificaatvalidatie
 error-invalid-dns-resolver = Ongeldige DNS-resolver
 error-netns-shared-resolv-conf = systemd-resolved draait in een andere netwerknaamruimte die /etc/resolv.conf met deze deelt. Maak /etc/netns/<name>/resolv.conf aan voor de naamruimte of stel de optie dns-resolver in.
 error-invalid-tls-version-max = Ongeldige maximale TLS-versie
@@ -189,6 +192,11 @@ transport-type-udp = UDP TUN
 ike-version-autodetect = Automatisch detecteren
 ike-version-1 = IKEv1
 ike-version-2 = IKEv2
+
+# IKE certificate validation
+ike-cert-validation-none = Geen
+ike-cert-validation-fingerprints = Vingerafdrukken van interne CA
+ike-cert-validation-trusted-anchors = Vertrouwde basiscertificaten
 
 # DNS resolvers
 dns-resolver-autodetect = Automatisch detecteren

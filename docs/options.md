@@ -28,6 +28,7 @@
 | `tunnel-type=ipsec\|ssl`                             | Tunnel type, default is ipsec                                                                                                                            |
 | `keychain=true\|false`                               | Store user password in the OS keychain and save the entered username in the profile, default is false                                                   |
 | `ike-version=auto\|1\|2`                             | IKE protocol version to use for the IPsec tunnel. Default is auto. See [Tunnel Types](tunnel-types.md) for the IKEv2 limitations.                        |
+| `ike-cert-validation=none\|fingerprints\|trusted-anchors` | IPsec gateway certificate validation during the IKE exchange. Default is fingerprints. See [Certificates](certificates.md).                              |
 | `ike-lifetime=28800`                                 | IKE SA lifetime in seconds, default is 28800. Set to higher value to extend IPsec session duration. With IKEv2 the gateway's lifetime wins if it sends one                                                       |
 | `ike-persist=true\|false`                            | Save IKE session to disk and try to reconnect automatically after application restart                                                                    |
 | `log-level=<log_level>`                              | Logging level: error, warn, debug, info, trace. Default is info. Note: trace-level log includes request and response dumps with sensitive information    |

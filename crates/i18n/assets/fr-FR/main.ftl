@@ -30,6 +30,7 @@ label-keychain = Stocker le mot de passe utilisateur dans le trousseau
 label-ike-lifetime = Durée de vie IPsec IKE SA, secondes
 label-ike-persist = Stocker la session IPsec IKE
 label-ike-version = Version du protocole IKE
+label-ike-cert-validation = Validation du certificat de la passerelle IKE
 label-no-keepalive = Désactiver les paquets keepalive IPsec
 label-port-knock = Activer le port knocking NAT-T
 label-no-routing = Ignorer toutes les routes acquises
@@ -111,6 +112,7 @@ error-no-pkcs8 = Pas de chemin PKCS8 PEM fourni
 error-no-pkcs11 = Pas de code PIN PKCS11 fourni
 error-untrusted-pkcs11-driver = Le pilote PKCS11 {$path} n'est pas fiable : utilisez un nom de bibliothèque ou un chemin absolu que seuls les administrateurs peuvent modifier
 error-cannot-read-cert = Impossible de lire le certificat client : {$path}
+error-cannot-read-ca-cert = Impossible de lire le certificat de l’autorité de certification : {$path}
 error-no-ipsec-session = Pas de session IPsec
 error-request-failed-error-code = Échec de la requête, code d'erreur : {$error_code}
 error-no-root-privileges = Ce programme doit être exécuté en tant qu'utilisateur root !
@@ -154,6 +156,7 @@ error-no-office-mode-kernel-transport = La passerelle n'a attribué aucune adres
 error-identity-timeout = Délai d'attente lors de l'attente de la réponse d'identité, le type de connexion est-il correct ?
 error-invalid-transport-type = Type de transport invalide
 error-invalid-ike-version = Version IKE invalide
+error-invalid-ike-cert-validation = Type de validation du certificat IKE non valide
 error-invalid-dns-resolver = Résolveur DNS invalide
 error-netns-shared-resolv-conf = systemd-resolved s'exécute dans un autre espace de noms réseau qui partage /etc/resolv.conf avec celui-ci. Créez /etc/netns/<name>/resolv.conf pour l'espace de noms ou définissez l'option dns-resolver.
 error-invalid-tls-version-max = Version TLS maximale invalide
@@ -189,6 +192,11 @@ transport-type-udp = UDP TUN
 ike-version-autodetect = Détection automatique
 ike-version-1 = IKEv1
 ike-version-2 = IKEv2
+
+# IKE certificate validation
+ike-cert-validation-none = Aucune
+ike-cert-validation-fingerprints = Empreintes de l’autorité de certification interne
+ike-cert-validation-trusted-anchors = Certificats racine de confiance
 
 # DNS resolvers
 dns-resolver-autodetect = Détection automatique

@@ -30,6 +30,7 @@ label-keychain = Uložit heslo uživatele do úložiště klíčů
 label-ike-lifetime = Životnost IPsec IKE SA, sekundy
 label-ike-persist = Uložit IPsec IKE relaci
 label-ike-version = Verze protokolu IKE
+label-ike-cert-validation = Ověření certifikátu brány IKE
 label-no-keepalive = Zakázat pakety keepalive IPsec
 label-port-knock = Povolit NAT-T port knocking
 label-no-routing = Ignorovat všechny získané trasy
@@ -111,6 +112,7 @@ error-no-pkcs8 = Žádná cesta PKCS8 PEM není poskytnuta
 error-no-pkcs11 = Žádný PIN PKCS11 není poskytnut
 error-untrusted-pkcs11-driver = Ovladač PKCS11 {$path} není důvěryhodný: použijte název knihovny nebo absolutní cestu, kterou mohou měnit pouze správci
 error-cannot-read-cert = Nelze přečíst klientský certifikát: {$path}
+error-cannot-read-ca-cert = Nelze načíst certifikát CA: {$path}
 error-no-ipsec-session = Žádná IPsec relace
 error-request-failed-error-code = Požadavek selhal, kód chyby: {$error_code}
 error-no-root-privileges = Tento program musí být spuštěn jako root uživatel!
@@ -154,6 +156,7 @@ error-no-office-mode-kernel-transport = Brána nepřidělila adresu Office Mode,
 error-identity-timeout = Časový limit při čekání na odpověď identity, je typ přístupu správný?
 error-invalid-transport-type = Neplatný typ přenosu
 error-invalid-ike-version = Neplatná verze IKE
+error-invalid-ike-cert-validation = Neplatný typ ověření certifikátu IKE
 error-invalid-dns-resolver = Neplatný překladač DNS
 error-netns-shared-resolv-conf = systemd-resolved běží v jiném síťovém jmenném prostoru, který sdílí /etc/resolv.conf s tímto. Vytvořte pro jmenný prostor /etc/netns/<name>/resolv.conf nebo nastavte volbu dns-resolver.
 error-invalid-tls-version-max = Neplatná maximální verze TLS
@@ -189,6 +192,11 @@ transport-type-udp = UDP TUN
 ike-version-autodetect = Automatická detekce
 ike-version-1 = IKEv1
 ike-version-2 = IKEv2
+
+# IKE certificate validation
+ike-cert-validation-none = Žádné
+ike-cert-validation-fingerprints = Otisky interní CA
+ike-cert-validation-trusted-anchors = Důvěryhodné kořenové certifikáty
 
 # DNS resolvers
 dns-resolver-autodetect = Automatická detekce

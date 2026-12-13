@@ -1,26 +1,80 @@
 //! Pieces of the Check Point login that both IKE versions build identically:
-//! the client identity, and the CCC authentication blob which travels in an
-//! IKEv1 attribute payload or an IKEv2 notify without changing shape.
+//! the client identity, the gateway certificate validation, and the CCC
+//! authentication blob which travels in an IKEv1 attribute payload or an IKEv2
+//! notify without changing shape.
 
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
+use bytes::Bytes;
 use i18n::tr;
-use isakmp::{certs::ClientCertificate, model::Identity};
+use isakmp::{
+    certs::ClientCertificate,
+    model::{Identity, IkeCertificateValidation},
+};
 use openssl::{nid::Nid, x509::X509};
 use secrecy::ExposeSecret;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::{
     model::{
         MfaChallenge, MfaType,
-        params::{CertType, TunnelParams},
+        params::{CertType, IkeCertValidation, TunnelParams},
         proto::{AuthenticationRealm, ClientLoggingData, GatewayInformation},
     },
     platform::{Platform, PlatformAccess},
     sexpr::SExpression,
     util,
 };
+
+/// How the gateway certificate sent in the IKE AUTH exchange is validated, as `ike-cert-validation` selects.
+pub(crate) async fn certificate_validation(
+    params: &TunnelParams,
+    info: &GatewayInformation,
+) -> anyhow::Result<IkeCertificateValidation> {
+    Ok(match params.ike_cert_validation {
+        IkeCertValidation::None => IkeCertificateValidation::None,
+        IkeCertValidation::Fingerprints => {
+            let fingerprints = info
+                .connectivity_info
+                .internal_ca_fingerprint
+                .values()
+                .flat_map(|fp| util::snx_deobfuscate(fp).ok())
+                .map(|v| String::from_utf8_lossy(&v).into_owned())
+                .collect::<Vec<_>>();
+
+            // A gateway which publishes no fingerprints has always been connected to unvalidated.
+            if fingerprints.is_empty() {
+                warn!("The gateway publishes no internal CA fingerprints, skipping certificate validation");
+                IkeCertificateValidation::None
+            } else {
+                IkeCertificateValidation::Fingerprints(fingerprints)
+            }
+        }
+        IkeCertValidation::TrustedAnchors => {
+            let mut roots = Vec::new();
+
+            for path in &params.ca_cert {
+                let data = tokio::fs::read(path)
+                    .await
+                    .with_context(|| tr!("error-cannot-read-ca-cert", path = path.display().to_string()))?;
+                roots.extend(der_certificates(&data)?);
+            }
+
+            IkeCertificateValidation::TrustedAnchors(roots)
+        }
+    })
+}
+
+/// The `ca-cert` files may be PEM bundles or single DER certificates; `isakmp` takes DER only.
+fn der_certificates(data: &[u8]) -> anyhow::Result<Vec<Bytes>> {
+    let certs = match X509::stack_from_pem(data) {
+        Ok(certs) if !certs.is_empty() => certs,
+        _ => vec![X509::from_der(data)?],
+    };
+
+    certs.iter().map(|cert| Ok(Bytes::from(cert.to_der()?))).collect()
+}
 
 pub(crate) fn new_identity(params: &TunnelParams, info: &GatewayInformation) -> anyhow::Result<Identity> {
     let hybrid_auth = !info.is_certificate_login_type(&params.login_type, params.user_defined_factor.as_deref());
@@ -171,4 +225,48 @@ pub(crate) fn challenge_from_msg_obj(msg_obj: &SExpression) -> anyhow::Result<Mf
         prompt,
         user_name_required: false,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use openssl::{
+        asn1::Asn1Time,
+        hash::MessageDigest,
+        pkey::PKey,
+        rsa::Rsa,
+        x509::{X509, X509NameBuilder},
+    };
+
+    use super::*;
+
+    fn certificate(cn: &str) -> X509 {
+        let key = PKey::from_rsa(Rsa::generate(2048).unwrap()).unwrap();
+
+        let mut name = X509NameBuilder::new().unwrap();
+        name.append_entry_by_text("CN", cn).unwrap();
+        let name = name.build();
+
+        let mut builder = X509::builder().unwrap();
+        builder.set_version(2).unwrap();
+        builder.set_subject_name(&name).unwrap();
+        builder.set_issuer_name(&name).unwrap();
+        builder.set_pubkey(&key).unwrap();
+        builder.set_not_before(&Asn1Time::days_from_now(0).unwrap()).unwrap();
+        builder.set_not_after(&Asn1Time::days_from_now(1).unwrap()).unwrap();
+        builder.sign(&key, MessageDigest::sha256()).unwrap();
+        builder.build()
+    }
+
+    #[test]
+    fn test_ca_cert_files_are_converted_to_der() {
+        let (first, second) = (certificate("first"), certificate("second"));
+        let der = |cert: &X509| Bytes::from(cert.to_der().unwrap());
+
+        let bundle = [first.to_pem().unwrap(), second.to_pem().unwrap()].concat();
+        assert_eq!(der_certificates(&bundle).unwrap(), vec![der(&first), der(&second)]);
+
+        assert_eq!(der_certificates(&first.to_der().unwrap()).unwrap(), vec![der(&first)]);
+
+        assert!(der_certificates(b"not a certificate").is_err());
+    }
 }
