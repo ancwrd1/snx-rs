@@ -196,7 +196,7 @@ ike-version-2 = IKEv2
 # IKE certificate validation
 ike-cert-validation-none = Nenhuma
 ike-cert-validation-fingerprints = Impressões digitais da CA interna
-ike-cert-validation-trusted-anchors = Certificados raiz fidedignos
+ike-cert-validation-trusted-issuers = Certificados raiz fidedignos
 
 # DNS resolvers
 dns-resolver-autodetect = Deteção automática

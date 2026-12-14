@@ -459,7 +459,7 @@ pub enum IkeCertValidation {
     None,
     #[default]
     Fingerprints,
-    TrustedAnchors,
+    TrustedIssuers,
 }
 
 impl IkeCertValidation {
@@ -467,7 +467,7 @@ impl IkeCertValidation {
         match self {
             Self::None => tr!("ike-cert-validation-none"),
             Self::Fingerprints => tr!("ike-cert-validation-fingerprints"),
-            Self::TrustedAnchors => tr!("ike-cert-validation-trusted-anchors"),
+            Self::TrustedIssuers => tr!("ike-cert-validation-trusted-issuers"),
         }
     }
 
@@ -475,7 +475,7 @@ impl IkeCertValidation {
         match self {
             Self::None => 0,
             Self::Fingerprints => 1,
-            Self::TrustedAnchors => 2,
+            Self::TrustedIssuers => 2,
         }
     }
 }
@@ -485,7 +485,7 @@ impl fmt::Display for IkeCertValidation {
         match self {
             Self::None => write!(f, "none"),
             Self::Fingerprints => write!(f, "fingerprints"),
-            Self::TrustedAnchors => write!(f, "trusted-anchors"),
+            Self::TrustedIssuers => write!(f, "trusted-issuers"),
         }
     }
 }
@@ -497,7 +497,7 @@ impl FromStr for IkeCertValidation {
         match s {
             "none" => Ok(Self::None),
             "fingerprints" => Ok(Self::Fingerprints),
-            "trusted-anchors" => Ok(Self::TrustedAnchors),
+            "trusted-issuers" => Ok(Self::TrustedIssuers),
             _ => Err(anyhow!(tr!("error-invalid-ike-cert-validation"))),
         }
     }
@@ -507,7 +507,7 @@ impl From<u32> for IkeCertValidation {
     fn from(value: u32) -> Self {
         match value {
             0 => Self::None,
-            2 => Self::TrustedAnchors,
+            2 => Self::TrustedIssuers,
             _ => Self::Fingerprints,
         }
     }
@@ -1192,7 +1192,7 @@ mod tests {
             if_name: Some("ifname".to_string()),
             keychain: false,
             ike_version: IkeVersion::V2,
-            ike_cert_validation: IkeCertValidation::TrustedAnchors,
+            ike_cert_validation: IkeCertValidation::TrustedIssuers,
             ike_lifetime: Duration::from_secs(100),
             ike_persist: true,
             client_mode: "client_mode".to_string(),

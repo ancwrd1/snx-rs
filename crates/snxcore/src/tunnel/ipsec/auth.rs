@@ -51,7 +51,7 @@ pub(crate) async fn certificate_validation(
                 IkeCertificateValidation::Fingerprints(fingerprints)
             }
         }
-        IkeCertValidation::TrustedAnchors => {
+        IkeCertValidation::TrustedIssuers => {
             let mut roots = Vec::new();
 
             for path in &params.ca_cert {
@@ -61,7 +61,7 @@ pub(crate) async fn certificate_validation(
                 roots.extend(der_certificates(&data)?);
             }
 
-            IkeCertificateValidation::TrustedAnchors(roots)
+            IkeCertificateValidation::TrustedIssuers(roots)
         }
     })
 }

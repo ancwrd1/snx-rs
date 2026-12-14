@@ -196,7 +196,7 @@ ike-version-2 = IKEv2
 # IKE certificate validation
 ike-cert-validation-none = Nema
 ike-cert-validation-fingerprints = Otisci interne CA
-ike-cert-validation-trusted-anchors = Pouzdani korijenski certifikati
+ike-cert-validation-trusted-issuers = Pouzdani korijenski certifikati
 
 # DNS resolvers
 dns-resolver-autodetect = Automatsko otkrivanje

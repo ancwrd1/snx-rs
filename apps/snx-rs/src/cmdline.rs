@@ -190,7 +190,7 @@ pub struct CmdlineParams {
 
     #[clap(
         long = "ike-cert-validation",
-        help = "IKE gateway certificate validation [none, fingerprints, trusted-anchors]"
+        help = "IKE gateway certificate validation [none, fingerprints, trusted-issuers]"
     )]
     pub ike_cert_validation: Option<IkeCertValidation>,
 

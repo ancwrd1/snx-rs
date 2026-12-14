@@ -196,7 +196,7 @@ ike-version-2 = IKEv2
 # IKE certificate validation
 ike-cert-validation-none = Geen
 ike-cert-validation-fingerprints = Vingerafdrukken van interne CA
-ike-cert-validation-trusted-anchors = Vertrouwde basiscertificaten
+ike-cert-validation-trusted-issuers = Vertrouwde basiscertificaten
 
 # DNS resolvers
 dns-resolver-autodetect = Automatisch detecteren

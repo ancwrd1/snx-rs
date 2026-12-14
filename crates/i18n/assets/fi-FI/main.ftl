@@ -196,7 +196,7 @@ ike-version-2 = IKEv2
 # IKE certificate validation
 ike-cert-validation-none = Ei mitään
 ike-cert-validation-fingerprints = Sisäisen CA:n sormenjäljet
-ike-cert-validation-trusted-anchors = Luotetut juurivarmenteet
+ike-cert-validation-trusted-issuers = Luotetut juurivarmenteet
 
 # DNS resolvers
 dns-resolver-autodetect = Automaattinen tunnistus

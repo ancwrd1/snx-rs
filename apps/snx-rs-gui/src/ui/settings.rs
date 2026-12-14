@@ -132,7 +132,7 @@ impl SettingsWindowController {
         let ike_cert_validations: Vec<SharedString> = [
             IkeCertValidation::None,
             IkeCertValidation::Fingerprints,
-            IkeCertValidation::TrustedAnchors,
+            IkeCertValidation::TrustedIssuers,
         ]
         .iter()
         .map(|v| v.as_i18n().into())

@@ -196,7 +196,7 @@ ike-version-2 = IKEv2
 # IKE certificate validation
 ike-cert-validation-none = Žiadne
 ike-cert-validation-fingerprints = Odtlačky internej CA
-ike-cert-validation-trusted-anchors = Dôveryhodné koreňové certifikáty
+ike-cert-validation-trusted-issuers = Dôveryhodné koreňové certifikáty
 
 # DNS resolvers
 dns-resolver-autodetect = Automatická detekcia

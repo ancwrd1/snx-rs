@@ -196,7 +196,7 @@ ike-version-2 = IKEv2
 # IKE certificate validation
 ike-cert-validation-none = Ingen
 ike-cert-validation-fingerprints = Fingeraftryk for intern CA
-ike-cert-validation-trusted-anchors = Betroede rodcertifikater
+ike-cert-validation-trusted-issuers = Betroede rodcertifikater
 
 # DNS resolvers
 dns-resolver-autodetect = Automatisk registrering
