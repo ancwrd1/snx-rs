@@ -122,9 +122,7 @@ impl AppTray {
     fn update_tray(&self) {
         let icon_rgba = self.icon_rgba();
         let tooltip = self.status_label();
-        let disconnected = (*self.status)
-            .as_ref()
-            .is_ok_and(|s| matches!(s, ConnectionStatus::Disconnected));
+        let status = self.status.clone();
         let profiles: Vec<(String, Uuid)> = ConnectionProfilesStore::instance()
             .all()
             .into_iter()
@@ -132,7 +130,7 @@ impl AppTray {
             .collect();
 
         let _ = slint::invoke_from_event_loop(move || {
-            let (menu, ids) = build_menu(&tooltip, disconnected, &profiles);
+            let (menu, ids) = build_menu(&tooltip, status, &profiles);
             if let Ok(mut guard) = MENU_IDS.lock() {
                 *guard = ids;
             }
@@ -224,13 +222,21 @@ impl AppTray {
     }
 }
 
-fn build_menu(status_label: &str, disconnected: bool, profiles: &[(String, Uuid)]) -> (Menu, MenuIds) {
+fn build_menu(
+    status_label: &str,
+    status: Arc<anyhow::Result<ConnectionStatus>>,
+    profiles: &[(String, Uuid)],
+) -> (Menu, MenuIds) {
     let menu = Menu::new();
     let mut ids = MenuIds::default();
 
     let label = MenuItem::new(status_label, false, None);
     let _ = menu.append(&label);
     let _ = menu.append(&PredefinedMenuItem::separator());
+
+    let disconnected = (*status)
+        .as_ref()
+        .is_ok_and(|s| matches!(s, ConnectionStatus::Disconnected));
 
     if disconnected {
         if profiles.len() < 2 {
@@ -246,8 +252,8 @@ fn build_menu(status_label: &str, disconnected: bool, profiles: &[(String, Uuid)
             }
             let _ = menu.append(&submenu);
         }
-    } else {
-        let item = MenuItem::new(crate::tr!("tray-menu-disconnect"), true, None);
+    } else if status.is_ok() {
+        let item = MenuItem::new(crate::tr!("tray-menu-disconnect"), status.is_ok(), None);
         ids.disconnect = Some(item.id().clone());
         let _ = menu.append(&item);
     }
