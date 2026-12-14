@@ -1,4 +1,7 @@
-use std::net::{IpAddr, Ipv4Addr};
+use std::{
+    net::{IpAddr, Ipv4Addr},
+    sync::Arc,
+};
 
 use isakmp::{
     crypto::{CipherType, DigestType},
@@ -220,6 +223,7 @@ enum CommandType {
 pub struct XfrmConfigurator {
     device_config: DeviceConfig,
     ipsec_session: IPsecSession,
+    retired_esp_in: Option<Arc<EspCryptMaterial>>,
     src_ip: Ipv4Addr,
     if_id: u32,
     src_port: u16,
@@ -241,6 +245,7 @@ impl XfrmConfigurator {
         Self {
             device_config,
             ipsec_session,
+            retired_esp_in: None,
             src_ip,
             dest_ip,
             if_id,
@@ -345,14 +350,12 @@ impl IPsecConfigurator for XfrmConfigurator {
             )
             .await;
 
-        let _ = self
-            .configure_xfrm_state(
-                CommandType::Delete,
-                self.dest_ip,
-                self.src_ip,
-                &self.ipsec_session.esp_in,
-            )
-            .await;
+        // the gateway may keep sending on the previous inbound SA for a while, so it lives until the next rekey
+        if let Some(retired) = self.retired_esp_in.replace(self.ipsec_session.esp_in.clone()) {
+            let _ = self
+                .configure_xfrm_state(CommandType::Delete, self.dest_ip, self.src_ip, &retired)
+                .await;
+        }
 
         let old_address = self.ipsec_session.ipv4net_address();
         let new_address = session.ipv4net_address();
@@ -391,6 +394,12 @@ impl IPsecConfigurator for XfrmConfigurator {
                 &self.ipsec_session.esp_in,
             )
             .await;
+
+        if let Some(retired) = &self.retired_esp_in {
+            let _ = self
+                .configure_xfrm_state(CommandType::Delete, self.dest_ip, self.src_ip, retired)
+                .await;
+        }
 
         let _ = self
             .configure_xfrm_policy(CommandType::Delete, XFRM_POLICY_OUT, self.src_ip, self.dest_ip)

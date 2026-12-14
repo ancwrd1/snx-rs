@@ -394,6 +394,24 @@ impl TunIPsecTunnel {
 
         let params = self.params.clone();
 
+        let keepalive_address = self
+            .internal_gateway_address
+            .unwrap_or(self.gateway_information.connectivity_info.server_ip);
+
+        let mut keepalive_runner = KeepaliveRunner::new(
+            keepalive_address,
+            tun_name.clone(),
+            if params.no_keepalive || !Platform::get().get_features().await.ipsec_keepalive {
+                Arc::new(AtomicBool::new(false))
+            } else {
+                ready.clone()
+            },
+            Some(KeepaliveRunner::KEEPALIVE_INTERVAL),
+        );
+        keepalive_runner.set_event_sender(event_sender.clone());
+
+        let rekey_notifier = keepalive_runner.rekey_notifier();
+
         let command_fut = async {
             while let Some(cmd) = command_receiver.recv().await {
                 match cmd {
@@ -436,6 +454,7 @@ impl TunIPsecTunnel {
                         }
 
                         ready.store(true, Ordering::SeqCst);
+                        rekey_notifier.notify();
 
                         let _ = event_sender.send(TunnelEvent::Rekeyed(session)).await;
                     }
@@ -443,22 +462,6 @@ impl TunIPsecTunnel {
             }
         };
         pin_mut!(command_fut);
-
-        let keepalive_address = self
-            .internal_gateway_address
-            .unwrap_or(self.gateway_information.connectivity_info.server_ip);
-
-        let mut keepalive_runner = KeepaliveRunner::new(
-            keepalive_address,
-            tun_name.clone(),
-            if params.no_keepalive || !Platform::get().get_features().await.ipsec_keepalive {
-                Arc::new(AtomicBool::new(false))
-            } else {
-                ready.clone()
-            },
-            Some(KeepaliveRunner::KEEPALIVE_INTERVAL),
-        );
-        keepalive_runner.set_event_sender(event_sender.clone());
 
         let ka_run = keepalive_runner.run();
         pin_mut!(ka_run);

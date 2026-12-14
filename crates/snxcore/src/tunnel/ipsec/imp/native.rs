@@ -294,6 +294,7 @@ impl VpnTunnel for NativeIPsecTunnel {
         self.keepalive_runner.set_event_sender(event_sender.clone());
 
         let sender = event_sender.clone();
+        let rekey_notifier = self.keepalive_runner.rekey_notifier();
 
         // the event channel outlives the tunnel, so the timer has to stop with it
         let _rekey_timer = AbortOnDropHandle::new(tokio::task::spawn(async move {
@@ -318,6 +319,7 @@ impl VpnTunnel for NativeIPsecTunnel {
                         self.ready.store(false, Ordering::SeqCst);
                         let _ = self.configurator.rekey(&session).await;
                         self.ready.store(true, Ordering::SeqCst);
+                        rekey_notifier.notify();
                         let _ = event_sender.send(TunnelEvent::Rekeyed(session)).await;
                     }
                 }

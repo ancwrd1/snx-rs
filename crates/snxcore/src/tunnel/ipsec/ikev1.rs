@@ -48,6 +48,7 @@ const ADDRESS_LIFETIME_LEEWAY: Duration = Duration::from_secs(300);
 const PHYSICAL_ADDRESS_LIFETIME: Duration = Duration::from_secs(3600);
 
 const REKEY_RECOVERY_FAILURES: u32 = 2;
+const MAX_REKEY_RECOVERY_ATTEMPTS: u32 = 3;
 
 fn get_challenge_attribute_type(payload: &AttributesPayload) -> ConfigAttributeType {
     payload
@@ -105,8 +106,9 @@ pub struct Ikev1TunnelConnector {
     username: String,
     ipsec_session: IPsecSession,
     last_rekey: Option<SystemTime>,
-    unverified_rekey: bool,
+    unverified_sa: bool,
     keepalive_failures: u32,
+    recovery_attempts: u32,
     last_ip_lease: Option<SystemTime>,
     command_sender: Option<Sender<TunnelCommand>>,
     esp_transport: TransportType,
@@ -161,8 +163,9 @@ impl Ikev1TunnelConnector {
             username: String::new(),
             ipsec_session: IPsecSession::default(),
             last_rekey: None,
-            unverified_rekey: false,
+            unverified_sa: false,
             keepalive_failures: 0,
+            recovery_attempts: 0,
             last_ip_lease: None,
             command_sender: None,
             esp_transport,
@@ -471,7 +474,8 @@ impl Ikev1TunnelConnector {
         }
 
         if rekeyed {
-            self.unverified_rekey = true;
+            self.unverified_sa = true;
+            self.keepalive_failures = 0;
             debug!(
                 "New ESP SPI: {:04x}, {:04x}",
                 self.ipsec_session.esp_in.spi, self.ipsec_session.esp_out.spi
@@ -490,14 +494,19 @@ impl Ikev1TunnelConnector {
     async fn on_keepalive_failed(&mut self) -> anyhow::Result<()> {
         self.keepalive_failures += 1;
 
-        if !self.unverified_rekey || self.keepalive_failures < REKEY_RECOVERY_FAILURES {
+        if !self.unverified_sa
+            || self.keepalive_failures < REKEY_RECOVERY_FAILURES
+            || self.recovery_attempts >= MAX_REKEY_RECOVERY_ATTEMPTS
+        {
             return Ok(());
         }
 
-        warn!("Keepalive failed after rekey, repeating the quick mode exchange");
-        let result = self.rekey_tunnel(true).await;
-        self.unverified_rekey = false;
-        result
+        self.recovery_attempts += 1;
+        warn!(
+            "Keepalive failed on a new ESP SA, repeating the quick mode exchange (attempt {} of {})",
+            self.recovery_attempts, MAX_REKEY_RECOVERY_ATTEMPTS
+        );
+        self.rekey_tunnel(true).await
     }
 
     async fn delete_sa(&mut self) -> anyhow::Result<()> {
@@ -689,6 +698,9 @@ impl TunnelConnector for Ikev1TunnelConnector {
         command_sender: Sender<TunnelCommand>,
     ) -> anyhow::Result<Box<dyn VpnTunnel + Send>> {
         self.command_sender = Some(command_sender);
+        self.unverified_sa = true;
+        self.keepalive_failures = 0;
+        self.recovery_attempts = 0;
         let result: anyhow::Result<Box<dyn VpnTunnel + Send>> = match self.esp_transport {
             TransportType::Kernel => Ok(Box::new(
                 NativeIPsecTunnel::create(self.params.clone(), session, self.gateway_connector.clone(), None).await?,
@@ -739,8 +751,9 @@ impl TunnelConnector for Ikev1TunnelConnector {
                 debug!("Tunnel rekeyed");
             }
             TunnelEvent::Rtt(_) => {
-                self.unverified_rekey = false;
+                self.unverified_sa = false;
                 self.keepalive_failures = 0;
+                self.recovery_attempts = 0;
             }
             TunnelEvent::KeepaliveFailed => {
                 self.on_keepalive_failed().await?;

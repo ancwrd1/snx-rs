@@ -8,7 +8,7 @@ use std::{
 };
 
 use anyhow::anyhow;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tracing::{debug, trace, warn};
 
 use crate::{
@@ -21,6 +21,8 @@ const KEEPALIVE_RETRY_INTERVAL: Duration = Duration::from_secs(2);
 const LOOP_INTERVAL: Duration = Duration::from_secs(1);
 const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(2);
 const KEEPALIVE_MAX_RETRIES: u32 = 5;
+// a new SA is probed soon after it is installed, so a dead one is caught within seconds rather than at the next interval
+const REKEY_PROBE_DELAY: Duration = Duration::from_secs(2);
 
 fn make_keepalive_packet() -> [u8; 12] {
     static KEEPALIVE_COUNTER: AtomicUsize = AtomicUsize::new(1);
@@ -43,6 +45,16 @@ pub struct KeepaliveRunner {
     ready: Arc<AtomicBool>,
     initial_delay: Option<Duration>,
     event_sender: Option<mpsc::Sender<TunnelEvent>>,
+    rekeyed: Arc<watch::Sender<()>>,
+}
+
+#[derive(Clone)]
+pub struct RekeyNotifier(Arc<watch::Sender<()>>);
+
+impl RekeyNotifier {
+    pub fn notify(&self) {
+        self.0.send_modify(|_| {});
+    }
 }
 
 impl KeepaliveRunner {
@@ -55,7 +67,12 @@ impl KeepaliveRunner {
             ready,
             initial_delay,
             event_sender: None,
+            rekeyed: Arc::new(watch::Sender::new(())),
         }
+    }
+
+    pub fn rekey_notifier(&self) -> RekeyNotifier {
+        RekeyNotifier(self.rekeyed.clone())
     }
 
     pub fn set_event_sender(&mut self, event_sender: mpsc::Sender<TunnelEvent>) {
@@ -84,16 +101,23 @@ impl KeepaliveRunner {
             tokio::time::sleep(delay).await;
         }
 
+        let mut rekeyed = self.rekeyed.subscribe();
+
         loop {
             let sleep_interval =
                 if Platform::get().new_network_interface().is_online() && self.ready.load(Ordering::SeqCst) {
                     trace!("Sending keepalive to {}", self.dst);
 
+                    rekeyed.mark_unchanged();
+
                     let data = make_keepalive_packet();
                     let now = Instant::now();
                     let result = udp.send_receive(&data, KEEPALIVE_TIMEOUT, target).await;
 
-                    if let Ok(reply) = result {
+                    if rekeyed.has_changed().unwrap_or(false) {
+                        // the probe straddled a rekey and says nothing about the new SA
+                        Duration::ZERO
+                    } else if let Ok(reply) = result {
                         let rtt = now.elapsed();
                         trace!(
                             "Received keepalive response from {}, size: {}, rtt: {} ms",
@@ -105,6 +129,7 @@ impl KeepaliveRunner {
                             let _ = tx.send(TunnelEvent::Rtt(rtt)).await;
                         }
                         num_failures = 0;
+                        Self::KEEPALIVE_INTERVAL
                     } else {
                         num_failures += 1;
                         if num_failures >= KEEPALIVE_MAX_RETRIES {
@@ -118,10 +143,6 @@ impl KeepaliveRunner {
                         if let Some(tx) = &self.event_sender {
                             let _ = tx.send(TunnelEvent::KeepaliveFailed).await;
                         }
-                    }
-                    if num_failures == 0 {
-                        Self::KEEPALIVE_INTERVAL
-                    } else {
                         KEEPALIVE_RETRY_INTERVAL
                     }
                 } else {
@@ -129,7 +150,14 @@ impl KeepaliveRunner {
                     LOOP_INTERVAL
                 };
 
-            tokio::time::sleep(sleep_interval).await;
+            tokio::select! {
+                biased;
+                Ok(()) = rekeyed.changed() => {
+                    num_failures = 0;
+                    tokio::time::sleep(REKEY_PROBE_DELAY).await;
+                }
+                () = tokio::time::sleep(sleep_interval) => {}
+            }
         }
 
         debug!("Keepalive failed!");
@@ -185,5 +213,31 @@ mod tests {
             .await
             .expect("runner should exit after exhausting retries");
         assert!(result.is_err());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn rekey_resets_failure_count() {
+        let ready = Arc::new(AtomicBool::new(true));
+        let mut runner = KeepaliveRunner::new(Ipv4Addr::new(127, 0, 0, 2), String::new(), ready, None);
+        let (tx, mut rx) = mpsc::channel(16);
+        runner.set_event_sender(tx);
+        let notifier = runner.rekey_notifier();
+
+        let mut runner_task = tokio::spawn(async move { runner.run().await });
+
+        for _ in 0..KEEPALIVE_MAX_RETRIES - 2 {
+            assert!(matches!(rx.recv().await, Some(TunnelEvent::KeepaliveFailed)));
+        }
+        notifier.notify();
+
+        let mut failures_after_rekey = 0;
+        let result = loop {
+            tokio::select! {
+                result = &mut runner_task => break result.expect("runner task"),
+                Some(TunnelEvent::KeepaliveFailed) = rx.recv() => failures_after_rekey += 1,
+            }
+        };
+        assert!(result.is_err());
+        assert!(failures_after_rekey >= KEEPALIVE_MAX_RETRIES - 1);
     }
 }
