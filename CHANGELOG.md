@@ -13,12 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- IKEv2 with `ike-persist`: a connection with no usable saved session used an ephemeral UDP port instead of port 4500.
-- IKEv2: enable packet retransmission for SA_INIT exchange.
-- IKEv2 with `ike-persist`: restoring a saved session timed out renewing the office mode lease, because the gateway does not answer it before a child SA exists.
-- IKEv2 with `ike-persist`: a restored session replaces the child SA it left on the gateway instead of adding a second one beside it.
-- IKEv2: tunnel dropping with "No ESP proposal we can key" when the gateway rekeys the IKE SA.
-- IKEv2: gateway notifications such as INVALID_SPI went unanswered, and the deletion of a child SA the gateway had just rekeyed ended the tunnel.
+- IKEv2 with `ike-persist`: a new connection could use a random UDP port instead of the standard port 4500.
+- IKEv2 with `ike-persist`: resuming a saved session could time out or leave a duplicate tunnel on the gateway.
+- IKEv2: lost packets during connection setup are now resent.
+- IKEv2: the tunnel could drop when the gateway renewed its keys ("No ESP proposal we can key"), and some gateway messages went unanswered.
 - IPsec: a new ESP SA that does not pass traffic is detected within seconds of a rekey. IKEv1 repeats the quick mode exchange up to three times, also for the SA of a fresh connection, and the repeated SA gets the full keepalive retry budget (#293).
 - IPsec kernel mode: the previous inbound SA is kept until the next rekey, so packets the gateway still sends on it are not dropped.
 
