@@ -156,7 +156,7 @@ impl Ikev2TunnelConnector {
                     )
                 }
                 (_, Some(current)) => {
-                    let (ike_socket, transport) = current.reuse(esp_transport, session.new_codec());
+                    let (ike_socket, transport) = current.reuse(session.new_codec());
                     (Box::new(transport), Some(ike_socket))
                 }
                 (_, None) => {

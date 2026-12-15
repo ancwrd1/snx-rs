@@ -84,11 +84,19 @@ Both connectors implement the same `TunnelConnector` trait and produce the same 
   the gateway (only its SPIs are persisted, never ESP keys), creating a fresh one if the gateway has dropped it. The
   office mode lease is renewed only after that, as the gateway does not answer a CFG_REQUEST on an IKE SA without a
   child SA. Both versions share `SessionStore` in `tunnel/ipsec.rs` but keep separate tables, as the blob formats
-  differ. Over UDP, IKEv2 and ESP share one socket on the NAT-T port (`natt.rs::IkeSocket`, RFC 3948): in kernel mode
-  XFRM decapsulates ESP on it (`UDP_ENCAP_ESPINUDP`), and in userspace mode the `isakmp` transport's reader hands ESP to
-  the tunnel; each IKE message wakes the connector with `TunnelEvent::IkeMessagePending`. IKEv1 speaks IKE over TCPT,
-  and its ESP socket is its own: the gateway's IKEv1 requests arrive there behind the Non-ESP Marker and reach the
-  connector as `TunnelEvent::RemoteControlData`. When the gateway rekeys the IKE SA, `isakmp` answers it and we become
+  differ; IKEv1 has one table per IKE transport (`ike_session` for TCPT, `ike_udp_session` for UDP), so that a session
+  is resumed over the transport it was negotiated on.
+
+Unless ESP runs over TCPT, both versions speak IKE over UDP, sharing one socket with ESP on the NAT-T port
+(`natt.rs::IkeSocket`, RFC 3948): in kernel mode XFRM decapsulates ESP on it (`UDP_ENCAP_ESPINUDP`), and in userspace
+mode the `isakmp` transport's reader hands ESP to the tunnel; each IKE message wakes the connector with
+`TunnelEvent::IkeMessagePending`, and the gateway's own requests are read with the service's `poll_request`. Under
+`transport-type=auto` a login that does not get through over UDP is retried over TCPT: IKEv2 moves ESP there too, while
+IKEv1 retries on any phase 1 timeout (the SA proposal and the certificate round exceed the MTU, so a path dropping IP
+fragments stops them) and keeps ESP on UDP. With IKE over TCPT, IKEv1's ESP socket is its own: the gateway's IKEv1 requests arrive there behind the Non-ESP
+Marker and reach the connector as `TunnelEvent::RemoteControlData`.
+
+* IKEv2: when the gateway rekeys the IKE SA, `isakmp` answers it and we become
   the responder of the new SA (Initiator flag clear, Message IDs from 0); the old SA's keys are kept, selected by the
   header SPIs, until the gateway deletes it. What is still missing is initiating that rekey ourselves: the tunnel is
   torn down when the IKE SA expires without the gateway having rekeyed it. Do not paper over that in `snxcore` — the

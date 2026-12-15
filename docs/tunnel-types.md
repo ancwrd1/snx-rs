@@ -26,11 +26,16 @@ The IKE protocol version is autodetected by default: IKEv2 is used when the serv
 `Prefer_IKEv2_Support_IKEv1` or `IKEv2_Only` data tunnel protocol, otherwise IKEv1 is used. The `ike-version` option overrides this with
 `1` or `2`. Both versions use the same transports, the same authentication methods and the same office mode configuration.
 
-Unlike IKEv1, the IKEv2 exchange itself runs over UDP on the NAT-T port rather than over TCPT, because the server will
-not carry ESP over UDP for a session it negotiated over TCPT. If that exchange does not get through — UDP blocked, or a
-path that drops the IP fragments the server's certificate round needs — the client retries the whole login over TCPT and
-moves ESP there with it. That fallback applies only to the default `transport-type=auto`; an explicit `transport-type`
-is left as chosen.
+Unless ESP runs over TCPT, both IKE versions run the IKE exchange over UDP on the NAT-T port, sharing the socket with
+ESP. Some paths drop IP fragments, and the IKE messages that carry the SA proposal, the certificates and the
+authentication data do not fit in one packet. The client then retries the login over TCPT:
+
+* IKEv2 retries the whole login over TCPT and moves ESP there with it, because the server will not carry ESP over UDP
+  for a session it negotiated over TCPT.
+* IKEv1 retries when the main mode exchange (phase 1) times out, and moves only IKE to TCPT: ESP stays on UDP. A
+  session saved with `ike-persist` is resumed over the transport it was negotiated on.
+
+That fallback applies only to the default `transport-type=auto`; an explicit `transport-type` is left as chosen.
 
 ## SSL Tunnel
 

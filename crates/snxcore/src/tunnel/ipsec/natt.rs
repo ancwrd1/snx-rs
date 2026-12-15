@@ -180,7 +180,7 @@ pub(crate) fn forward_ike_arrivals(arrivals: Arc<Notify>, sender: mpsc::Sender<T
     })
 }
 
-/// The UDP socket of an IKEv2 SA, which ESP shares on the NAT-T port as RFC 3948 has it: one NAT
+/// The UDP socket of an IKE SA, which ESP shares on the NAT-T port as RFC 3948 has it: one NAT
 /// mapping for both, kept open by the IKE NAT-keepalive. The kernel separates ESP from IKE on the
 /// socket when it decapsulates ESP; otherwise the IKE transport's reader does.
 #[derive(Clone)]
@@ -211,37 +211,32 @@ impl IkeSocket {
         };
         socket.connect(gateway).await?;
 
-        Ok(Self::with_socket(Arc::new(socket), esp_transport, codec))
+        Ok(Self::with_socket(Arc::new(socket), codec))
     }
 
     /// A fresh IKE transport on this socket, for a service rebuilt mid-connection: binding anew
     /// would race the old transport's reader for the port, which it releases only once reaped.
-    pub(crate) fn reuse<M>(
-        &self,
-        esp_transport: TransportType,
-        codec: Box<dyn IsakmpMessageCodec<M> + Send + Sync>,
-    ) -> (Self, UdpTransport<M>) {
-        Self::with_socket(self.socket.clone(), esp_transport, codec)
+    pub(crate) fn reuse<M>(&self, codec: Box<dyn IsakmpMessageCodec<M> + Send + Sync>) -> (Self, UdpTransport<M>) {
+        Self::with_socket(self.socket.clone(), codec)
     }
 
     fn with_socket<M>(
         socket: Arc<UdpSocket>,
-        esp_transport: TransportType,
         codec: Box<dyn IsakmpMessageCodec<M> + Send + Sync>,
     ) -> (Self, UdpTransport<M>) {
         let esp_sink = Arc::new(Mutex::new(None::<PacketSender>));
 
-        let esp_handler: Option<EspHandler> = (esp_transport != TransportType::Kernel).then(|| {
-            let sink = esp_sink.clone();
-            Box::new(move |packet: Bytes| {
-                if let Some(sender) = sink.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-                    // dropped when the tunnel falls behind, as a full NIC queue would
-                    let _ = sender.try_send(packet);
-                }
-            }) as EspHandler
+        // Installed for the kernel data path too, where decapsulated ESP never reaches it: an IKEv1
+        // login that gets no Office Mode address moves to the userspace path after the socket exists.
+        let sink = esp_sink.clone();
+        let esp_handler: EspHandler = Box::new(move |packet: Bytes| {
+            if let Some(sender) = sink.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                // dropped when the tunnel falls behind, as a full NIC queue would
+                let _ = sender.try_send(packet);
+            }
         });
 
-        let transport = UdpTransport::with_esp_handler(socket.clone(), codec, esp_handler);
+        let transport = UdpTransport::with_esp_handler(socket.clone(), codec, Some(esp_handler));
 
         let ike_socket = Self {
             socket,

@@ -3337,7 +3337,7 @@ checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 [[package]]
 name = "isakmp"
 version = "0.2.0"
-source = "git+https://github.com/ancwrd1/isakmp.git#3c611192e2b456c4f9d297b4ff3848064e5c864e"
+source = "git+https://github.com/ancwrd1/isakmp.git?branch=ikev1-udp#78738b31ea64b15717f72765ba8587ecb78c2176"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8895,9 +8895,9 @@ dependencies = [
 
 [[package]]
 name = "zlib-rs"
-version = "0.6.9"
+version = "0.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aa76918995d776d9dd34d371030be228d021137449771493d56e29f77e4148ac"
+checksum = "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14"
 
 [[package]]
 name = "zmij"
