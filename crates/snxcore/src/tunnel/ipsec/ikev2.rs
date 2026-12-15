@@ -453,7 +453,10 @@ impl Ikev2TunnelConnector {
             let peer_request = self.service.handle_request(&request).await?;
             debug!("Peer request received: {:?}", peer_request);
             match peer_request {
-                PeerRequest::ChildSaRekeyed => self.apply_new_child_sa().await?,
+                PeerRequest::ChildSaRekeyed => {
+                    self.apply_new_child_sa().await?;
+                    self.persist_session();
+                }
                 PeerRequest::IkeSaRekeyed => self.apply_new_ike_sa(),
                 PeerRequest::Deleted => {
                     info!("Gateway deleted the SA, disconnecting tunnel");
@@ -590,9 +593,18 @@ impl Ikev2TunnelConnector {
         self.ipsec_session.lifetime = DEFAULT_ESP_LIFETIME;
         self.ipsec_session.transport_type = self.esp_transport;
 
-        // the first exchange on the restored SA, which fails if the gateway has
-        // forgotten it — and refreshes the lease when it has not
+        // replaces the child SA the saved session left on the gateway, or creates
+        // one when the gateway has dropped it
+        let mut child_sa = self.service.rekey_child_sa().await?;
+
+        // The gateway leaves a CFG_REQUEST unanswered while the IKE SA carries
+        // no child SA, so the lease can only be renewed once one exists.
         let lease = self.service.renew_office_mode(self.ipsec_session.address).await?;
+
+        if lease.address != self.ipsec_session.address {
+            info!("Office mode address changed to {}", lease.address);
+            child_sa = self.service.rekey_child_sa().await?;
+        }
 
         self.ipsec_session.address = lease.address;
         if let Some(netmask) = lease.netmask {
@@ -604,7 +616,6 @@ impl Ikev2TunnelConnector {
             .or(lease.expiry)
             .unwrap_or(self.ipsec_session.ike_lifetime);
 
-        let child_sa = self.service.create_child_sa().await?;
         self.set_traffic_selectors(child_sa.ts_r);
 
         self.ipsec_session.esp_in = self.session.esp_in();

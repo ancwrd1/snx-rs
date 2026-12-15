@@ -80,8 +80,10 @@ Both connectors implement the same `TunnelConnector` trait and produce the same 
   request ends with it deleting the SA. The office mode lease is renewed with a CFG_REQUEST in an INFORMATIONAL,
   at half the `INTERNAL_ADDRESS_EXPIRY` the server grants — 15 minutes on the captured gateway, against an 8-hour IKE SA.
   `ike-persist` resumes a saved IKE SA — the blob carries the Message ID as well as
-  the keys, so the peer's window continues rather than replaying — and creates a fresh child SA, since ESP material is
-  never persisted. Both versions share `SessionStore` in `tunnel/ipsec.rs` but keep separate tables, as the blob formats
+  the keys, so the peer's window continues rather than replaying — and rekeys the child SA the saved session left on
+  the gateway (only its SPIs are persisted, never ESP keys), creating a fresh one if the gateway has dropped it. The
+  office mode lease is renewed only after that, as the gateway does not answer a CFG_REQUEST on an IKE SA without a
+  child SA. Both versions share `SessionStore` in `tunnel/ipsec.rs` but keep separate tables, as the blob formats
   differ. Over UDP, IKEv2 and ESP share one socket on the NAT-T port (`natt.rs::IkeSocket`, RFC 3948): in kernel mode
   XFRM decapsulates ESP on it (`UDP_ENCAP_ESPINUDP`), and in userspace mode the `isakmp` transport's reader hands ESP to
   the tunnel; each IKE message wakes the connector with `TunnelEvent::IkeMessagePending`. IKEv1 speaks IKE over TCPT,
