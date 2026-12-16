@@ -19,6 +19,7 @@ git = "https://github.com/ancwrd1/isakmp.git"
 [dependencies.i18n]
 path = "../i18n"
 
+[dependencies]
 pest = "2"
 pest_derive = "2"
 anyhow = "1"
