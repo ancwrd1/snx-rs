@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- IKEv1: the IKE exchange now runs over UDP, falling back to TCPT if it times out.
+- IKEv1: the IKE exchange now runs over UDP, falling back to TCPT if it times out (#293).
 
 ### Added
 
