@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- IPsec: `ike-cert-validation` option (none, fingerprints, trusted-issuers) selects how the gateway certificate is validated during the IKE exchange. IKEv2 now validates it too, by default against the certificate fingerprints the gateway publishes.
+- IPsec: `ike-cert-validation` option (none, fingerprints, trusted-issuers) selects how the gateway certificate is validated during the IKE exchange.
 
 ### Fixed
 
@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - IKEv1: the gateway certificate fingerprint was accepted on any certificate the gateway sent, not only on the one which signs the exchange.
+- IKEv2: added certificate validation in the same way as IKEv1 does.
 
 ## [6.7.2] - 2026-12-10
 
