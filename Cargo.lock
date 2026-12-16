@@ -2825,7 +2825,7 @@ dependencies = [
 
 [[package]]
 name = "i18n"
-version = "6.7.2"
+version = "6.8.0"
 dependencies = [
  "cached",
  "fluent-templates",
@@ -5989,7 +5989,7 @@ dependencies = [
 
 [[package]]
 name = "snx-rs"
-version = "6.7.2"
+version = "6.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -6009,7 +6009,7 @@ dependencies = [
 
 [[package]]
 name = "snx-rs-gui"
-version = "6.7.2"
+version = "6.8.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -6059,7 +6059,7 @@ dependencies = [
 
 [[package]]
 name = "snxcore"
-version = "6.7.2"
+version = "6.8.0"
 dependencies = [
  "hostname",
  "i18n",
@@ -6084,7 +6084,7 @@ dependencies = [
 
 [[package]]
 name = "snxctl"
-version = "6.7.2"
+version = "6.8.0"
 dependencies = [
  "anyhow",
  "clap",
