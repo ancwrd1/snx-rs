@@ -13,9 +13,11 @@ publish.workspace = true
 [lints]
 workspace = true
 
-[dependencies]
-isakmp = { git = "https://github.com/ancwrd1/isakmp.git", branch = "ikev1-udp" }
-i18n = { path = "../i18n" }
+[dependencies.isakmp]
+git = "https://github.com/ancwrd1/isakmp.git"
+
+[dependencies.i18n]
+path = "../i18n"
 
 pest = "2"
 pest_derive = "2"
@@ -47,7 +49,7 @@ uuid = { version = "1", features = ["v4", "v5", "serde"] }
 opener = { version = "0.9"}
 cached = {  version = "4",  features = ["async"] }
 openssl = "0.10"
-itertools = "0.15"
+itertools = "0.16"
 interprocess = { version = "2", features = ["tokio"] }
 hyper = { version = "1", default-features = false, features = ["server", "http1"] }
 hyper-util = "0.1"
