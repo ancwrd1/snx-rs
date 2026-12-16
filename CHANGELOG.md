@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - IKEv1: retry quick mode exchange up to three times, both on first exchange and on rekey.
 - IKEv1: the gateway's own rekey requests are now answered instead of being ignored.
 - IPsec kernel mode: the previous inbound SA is kept until the next rekey, so packets the gateway still sends on it are not dropped.
+- `snxctl ipsec rekey` often reported that the IKE SA state had not changed, although the rekey had completed.
 
 ### Security
 

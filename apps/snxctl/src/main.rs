@@ -176,6 +176,26 @@ async fn main() -> anyhow::Result<()> {
                 info.get_login_prompts(&tunnel_params.login_type),
             );
 
+            let as_ike_state = |status: &ConnectionStatus| {
+                if let ConnectionStatus::Connected(info) = status
+                    && let Some(ref state) = info.ike_state
+                {
+                    Some(state.clone())
+                } else {
+                    None
+                }
+            };
+
+            let previous_state = if rekey {
+                service_controller
+                    .command(ServiceCommand::Status, tunnel_params.clone())
+                    .await
+                    .ok()
+                    .and_then(|status| as_ike_state(&status))
+            } else {
+                None
+            };
+
             let status = match await_termination(service_controller.command(command, tunnel_params.clone())).await {
                 Some(status) => status?,
                 None => {
@@ -187,29 +207,19 @@ async fn main() -> anyhow::Result<()> {
                 }
             };
 
-            let as_ike_state = |status: &ConnectionStatus| {
-                if let ConnectionStatus::Connected(info) = status
-                    && let Some(ref state) = info.ike_state
-                {
-                    Some(state.clone())
-                } else {
-                    None
-                }
-            };
-
             let mut current_state = as_ike_state(&status);
 
             if ike_state || rekey {
-                let mut state_changed = !rekey;
+                let mut state_changed = !rekey || current_state != previous_state;
 
-                if rekey {
+                if !state_changed {
                     let now = Instant::now();
                     while now.elapsed() < REKEY_STATE_TIMEOUT {
                         if let Ok(status) = service_controller
                             .command(ServiceCommand::Status, tunnel_params.clone())
                             .await
                             && let new_state = as_ike_state(&status)
-                            && new_state != current_state
+                            && new_state != previous_state
                         {
                             current_state = new_state;
                             state_changed = true;
