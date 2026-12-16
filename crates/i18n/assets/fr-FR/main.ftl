@@ -268,6 +268,7 @@ info-rate-received = Débit en réception
 info-rate-sent = Débit en émission
 info-packets-received = Paquets reçus
 info-packets-sent = Paquets envoyés
+info-ike-version = Version du protocole IKE
 info-ike-initiator-spi = SPI de l'initiateur SA IKE
 info-ike-responder-spi = SPI du répondeur SA IKE
 info-ike-lifetime = Durée de vie de la SA IKE

@@ -268,6 +268,7 @@ info-rate-received = Brzina primanja
 info-rate-sent = Brzina slanja
 info-packets-received = Primljeno paketa
 info-packets-sent = Poslano paketa
+info-ike-version = Verzija IKE protokola
 info-ike-initiator-spi = SPI inicijatora IKE SA
 info-ike-responder-spi = SPI odgovaratelja IKE SA
 info-ike-lifetime = Životni vijek IKE SA

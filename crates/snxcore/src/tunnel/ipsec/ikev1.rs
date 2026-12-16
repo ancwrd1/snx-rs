@@ -29,7 +29,7 @@ use tracing::{debug, info, trace, warn};
 use crate::{
     model::{
         AuthenticatedSession, IPsecSession, MfaChallenge, MfaType, SessionState, TunnelSession,
-        params::{TransportType, TunnelParams},
+        params::{IkeVersion, TransportType, TunnelParams},
         proto::GatewayInformation,
         wrappers::SessionId,
     },
@@ -181,7 +181,10 @@ impl Ikev1TunnelConnector {
             last_challenge_type: ConfigAttributeType::Other(0),
             ccc_session: SessionId::default(),
             username: String::new(),
-            ipsec_session: IPsecSession::default(),
+            ipsec_session: IPsecSession {
+                version: IkeVersion::V1,
+                ..Default::default()
+            },
             last_rekey: None,
             unverified_sa: false,
             keepalive_failures: 0,

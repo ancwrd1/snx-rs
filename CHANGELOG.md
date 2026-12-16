@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - IPsec: `ike-cert-validation` option (none, fingerprints, trusted-issuers) selects how the gateway certificate is validated during the IKE exchange.
+- `snxctl ipsec ike-state` shows the IKE version of the tunnel.
 
 ### Fixed
 

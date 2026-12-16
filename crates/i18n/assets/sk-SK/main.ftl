@@ -236,6 +236,7 @@ info-rate-received = Rýchlosť príjmu
 info-rate-sent = Rýchlosť odosielania
 info-packets-received = Prijaté pakety
 info-packets-sent = Odoslané pakety
+info-ike-version = Verzia protokolu IKE
 info-ike-initiator-spi = SPI iniciátora IKE SA
 info-ike-responder-spi = SPI odpovedajúceho IKE SA
 info-ike-lifetime = Životnosť IKE SA

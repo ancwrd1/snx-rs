@@ -236,6 +236,7 @@ info-rate-received = Ontvangstsnelheid
 info-rate-sent = Verzendsnelheid
 info-packets-received = Ontvangen pakketten
 info-packets-sent = Verzonden pakketten
+info-ike-version = IKE-protocolversie
 info-ike-initiator-spi = SPI van IKE SA-initiator
 info-ike-responder-spi = SPI van IKE SA-responder
 info-ike-lifetime = Levensduur van IKE SA

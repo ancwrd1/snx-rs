@@ -268,6 +268,7 @@ info-rate-received = Empfangsrate
 info-rate-sent = Senderate
 info-packets-received = Empfangene Pakete
 info-packets-sent = Gesendete Pakete
+info-ike-version = IKE-Protokollversion
 info-ike-initiator-spi = IKE-SA-Initiator-SPI
 info-ike-responder-spi = IKE-SA-Responder-SPI
 info-ike-lifetime = IKE-SA-Lebensdauer

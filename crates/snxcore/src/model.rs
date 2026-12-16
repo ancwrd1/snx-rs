@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use crate::{
     model::{
-        params::{TransportType, TunnelParams, TunnelType},
+        params::{IkeVersion, TransportType, TunnelParams, TunnelType},
         wrappers::SessionId,
     },
     platform::SearchDomain,
@@ -40,6 +40,7 @@ pub enum SessionState {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct IPsecSession {
+    pub version: IkeVersion,
     pub initiator_spi: u64,
     pub responder_spi: u64,
     pub lifetime: Duration,
@@ -62,6 +63,7 @@ pub struct IPsecSession {
 impl Default for IPsecSession {
     fn default() -> Self {
         Self {
+            version: IkeVersion::default(),
             initiator_spi: 0,
             responder_spi: 0,
             lifetime: Duration::default(),
@@ -88,6 +90,7 @@ impl IPsecSession {
 
     pub fn to_ike_state(&self) -> IkeState {
         IkeState {
+            version: self.version,
             initiator_spi: self.initiator_spi,
             responder_spi: self.responder_spi,
             lifetime: self.ike_lifetime,
@@ -284,6 +287,7 @@ pub struct EspState {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct IkeState {
+    pub version: IkeVersion,
     pub initiator_spi: u64,
     pub responder_spi: u64,
     pub lifetime: Duration,
@@ -295,6 +299,7 @@ pub struct IkeState {
 impl IkeState {
     pub fn print(&self) -> String {
         let values = [
+            ("info-ike-version", self.version.as_i18n()),
             ("info-ike-initiator-spi", format!("{:016x}", self.initiator_spi)),
             ("info-ike-responder-spi", format!("{:016x}", self.responder_spi)),
             ("info-ike-lifetime", self.lifetime.as_secs().to_string()),
