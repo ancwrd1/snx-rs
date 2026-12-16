@@ -13,11 +13,12 @@ use ipnet::Ipv4Net;
 use isakmp::{
     ikev1::{
         message::Ikev1Message,
-        model::{ConfigAttributeType, EspAttributeType, IdentityRequest, PayloadType},
+        model::{ConfigAttributeType, EspAttributeType, ExchangeType, IdentityRequest, PayloadType},
         payload::AttributesPayload,
         service::Ikev1Service,
         session::Ikev1Session,
     },
+    model::DataAttribute,
     session::{IsakmpSession, OfficeMode, SessionType},
     transport::{IsakmpTransport, TcptDataType, TcptTransport},
 };
@@ -406,6 +407,10 @@ impl Ikev1TunnelConnector {
             .do_esp_proposal(self.ipsec_session.address, DEFAULT_ESP_LIFETIME)
             .await?;
 
+        self.apply_esp_attributes(&attributes)
+    }
+
+    fn apply_esp_attributes(&mut self, attributes: &[DataAttribute]) -> anyhow::Result<()> {
         let lifetime = attributes
             .iter()
             .find_map(|a| match EspAttributeType::from(a.attribute_type) {
@@ -429,11 +434,12 @@ impl Ikev1TunnelConnector {
         Ok(())
     }
 
+    /// A request that reached the ESP socket, beside the IKE transport, so it cannot be answered.
     async fn parse_isakmp(&mut self, data: Bytes) -> anyhow::Result<()> {
         let mut codec = self.service.session().new_codec();
 
         if let Some(msg) = codec.decode(&data)? {
-            self.handle_peer_message(msg).await?;
+            self.handle_peer_message(msg, false).await?;
         }
         Ok(())
     }
@@ -441,7 +447,7 @@ impl Ikev1TunnelConnector {
     async fn handle_peer_messages(&mut self) -> anyhow::Result<()> {
         while self.command_sender.is_some() {
             match self.service.poll_request(Duration::ZERO).await {
-                Ok(Some(msg)) => self.handle_peer_message(msg).await?,
+                Ok(Some(msg)) => self.handle_peer_message(msg, true).await?,
                 Ok(None) => break,
                 Err(e) => {
                     warn!("Cannot receive a peer message: {:#}", e);
@@ -452,7 +458,7 @@ impl Ikev1TunnelConnector {
         Ok(())
     }
 
-    async fn handle_peer_message(&mut self, msg: Ikev1Message) -> anyhow::Result<()> {
+    async fn handle_peer_message(&mut self, msg: Ikev1Message, can_respond: bool) -> anyhow::Result<()> {
         let payload_types = msg.payloads.iter().map(|p| p.as_payload_type()).collect::<Vec<_>>();
         debug!(
             "Received unsolicited ISAKMP message, exchange type: {:?}, message id: {:08x}, payloads: {:?}",
@@ -460,12 +466,50 @@ impl Ikev1TunnelConnector {
         );
 
         if payload_types.contains(&PayloadType::SecurityAssociation) {
-            self.rekey_tunnel(false).await?;
+            if can_respond && msg.exchange_type == ExchangeType::Quick {
+                self.respond_to_rekey(msg).await?;
+            } else {
+                self.rekey_tunnel(true).await?;
+            }
         } else if payload_types.contains(&PayloadType::Delete) {
             self.terminate_tunnel(true).await?;
             self.delete_session().await?;
         }
         Ok(())
+    }
+
+    async fn respond_to_rekey(&mut self, msg: Ikev1Message) -> anyhow::Result<()> {
+        debug!("Gateway is rekeying IPsec tunnel");
+
+        let result = self
+            .service
+            .respond_esp_proposal(msg)
+            .await
+            .and_then(|attributes| self.apply_esp_attributes(&attributes));
+
+        match result {
+            Ok(()) => self.on_rekeyed().await,
+            Err(e) => {
+                // the gateway gives up on an unanswered quick mode, so a fresh one of ours replaces it
+                warn!("Cannot answer the gateway's quick mode, starting a new one: {:#}", e);
+                self.rekey_tunnel(true).await
+            }
+        }
+    }
+
+    async fn on_rekeyed(&mut self) -> anyhow::Result<()> {
+        self.unverified_sa = true;
+        self.keepalive_failures = 0;
+        debug!(
+            "New ESP SPI: {:04x}, {:04x}",
+            self.ipsec_session.esp_in.spi, self.ipsec_session.esp_out.spi
+        );
+
+        if let Some(ref mut sender) = self.command_sender {
+            Ok(sender.send(TunnelCommand::ReKey(self.ipsec_session.clone())).await?)
+        } else {
+            Err(anyhow!(tr!("error-no-sender")))
+        }
     }
 
     async fn rekey_tunnel(&mut self, force: bool) -> anyhow::Result<()> {
@@ -512,22 +556,7 @@ impl Ikev1TunnelConnector {
             rekeyed = true;
         }
 
-        if rekeyed {
-            self.unverified_sa = true;
-            self.keepalive_failures = 0;
-            debug!(
-                "New ESP SPI: {:04x}, {:04x}",
-                self.ipsec_session.esp_in.spi, self.ipsec_session.esp_out.spi
-            );
-
-            if let Some(ref mut sender) = self.command_sender {
-                Ok(sender.send(TunnelCommand::ReKey(self.ipsec_session.clone())).await?)
-            } else {
-                Err(anyhow!(tr!("error-no-sender")))
-            }
-        } else {
-            Ok(())
-        }
+        if rekeyed { self.on_rekeyed().await } else { Ok(()) }
     }
 
     async fn on_keepalive_failed(&mut self) -> anyhow::Result<()> {

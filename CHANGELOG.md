@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - IKEv2: lost packets during connection setup are now resent.
 - IKEv2: the tunnel could drop when the gateway renewed its keys ("No ESP proposal we can key"), and some gateway messages went unanswered.
 - IPsec: a new ESP SA that does not pass traffic is detected within seconds of a rekey. IKEv1 repeats the quick mode exchange up to three times, also for the SA of a fresh connection, and the repeated SA gets the full keepalive retry budget (#293).
+- IKEv1: the gateway's own rekey requests are now answered instead of being ignored.
 - IPsec kernel mode: the previous inbound SA is kept until the next rekey, so packets the gateway still sends on it are not dropped.
 
 ### Security
