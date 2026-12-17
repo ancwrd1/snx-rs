@@ -56,7 +56,11 @@ fn spawn_reader(socket: Arc<UdpSocket>, control: tokio_mpsc::Sender<Bytes>) -> P
         let mut buf = vec![0u8; 65536];
 
         loop {
-            let len = match socket.recv(&mut buf).await {
+            let result = tokio::select! {
+                _ = control.closed() => break,
+                result = socket.recv(&mut buf) => result,
+            };
+            let len = match result {
                 Ok(len) => len,
                 Err(e) => {
                     warn!("IPsec UDP rx channel terminated: {e}");
@@ -160,5 +164,28 @@ impl VpnTunnel for UdpIPsecTunnel {
             .map(|inbound| AbortOnDropHandle::new(forward_ike_inbound(inbound, event_sender.clone())));
 
         self.inner.run(command_receiver, event_sender).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn idle_reader_releases_socket_when_tunnel_stops() {
+        let socket = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let weak = Arc::downgrade(&socket);
+        let (control, inbound) = tokio_mpsc::channel(CONTROL_CHANNEL_SIZE);
+        let mut packets = spawn_reader(socket, control);
+        tokio::task::yield_now().await;
+
+        drop(inbound);
+        let packet = tokio::time::timeout(Duration::from_secs(1), packets.next())
+            .await
+            .expect("reader kept the ESP channel open");
+        assert!(packet.is_none());
+        assert!(weak.upgrade().is_none());
     }
 }

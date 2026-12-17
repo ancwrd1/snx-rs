@@ -330,7 +330,8 @@ impl TunIPsecTunnel {
 
         let esp_codec = esp_codec_in.clone();
 
-        tokio::spawn(async move {
+        // The ESP channel can outlive the tunnel and keep the TUN device open.
+        let _esp_reader = AbortOnDropHandle::new(tokio::spawn(async move {
             while let Some(item) = snx_receiver.next().await {
                 let codec = esp_codec.clone();
                 let result =
@@ -357,8 +358,7 @@ impl TunIPsecTunnel {
                     }
                 }
             }
-            Ok::<_, anyhow::Error>(())
-        });
+        }));
 
         let session = self
             .session
