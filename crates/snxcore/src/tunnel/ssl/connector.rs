@@ -79,7 +79,7 @@ impl SslTunnelConnector {
         let session = Arc::new(TunnelSession {
             session_id,
             state: SessionState::Authenticated(AuthenticatedSession::SslSessionKey(active_key.0)),
-            username: data.username.map(Into::into),
+            username: data.username,
         });
         Ok(session)
     }

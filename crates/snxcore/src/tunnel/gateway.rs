@@ -11,11 +11,11 @@ use std::{
 
 use anyhow::anyhow;
 use async_trait::async_trait;
-use i18n::tr;
 use itertools::Itertools;
 use reqwest::{Certificate, Identity};
 use rusqlite::OptionalExtension;
 use secrecy::ExposeSecret;
+use serde::de::{DeserializeOwned, IgnoredAny};
 use tokio::sync::OnceCell;
 use tracing::{debug, trace, warn};
 
@@ -26,7 +26,7 @@ use crate::{
         proto::*,
         wrappers::SessionId,
     },
-    sexpr::SExpression,
+    sexpr::{Named, SExpression},
     tunnel::GatewayConnector,
     util,
 };
@@ -97,7 +97,7 @@ impl CccGatewayConnector {
             .insert(self.cache_key(), Arc::new(OnceCell::new_with(Some(info))));
     }
 
-    fn new_auth_request(&self, username: &str) -> CccClientRequestData {
+    fn new_auth_request(&self, username: &str) -> CccClientRequest {
         let (request_type, username, password) = if self.params.cert_type == CertType::None {
             ("UserPass", Some(username.into()), Some(Default::default()))
         } else {
@@ -116,7 +116,7 @@ impl CccGatewayConnector {
 
         debug!("Client logging data: {:?}", client_logging_data);
 
-        CccClientRequestData {
+        CccClientRequest {
             header: RequestHeader {
                 id: new_request_id(),
                 request_type: request_type.to_owned(),
@@ -134,8 +134,8 @@ impl CccGatewayConnector {
         }
     }
 
-    fn new_challenge_code_request(&self, session_id: &SessionId, user_input: &str) -> CccClientRequestData {
-        CccClientRequestData {
+    fn new_challenge_code_request(&self, session_id: &SessionId, user_input: &str) -> CccClientRequest {
+        CccClientRequest {
             header: RequestHeader {
                 id: new_request_id(),
                 request_type: "MultiChallange".to_string(),
@@ -150,27 +150,25 @@ impl CccGatewayConnector {
         }
     }
 
-    fn new_client_settings_request(&self, session_id: &SessionId) -> CccClientRequestData {
-        CccClientRequestData {
+    fn new_client_settings_request(&self, session_id: &SessionId) -> CccClientRequest {
+        CccClientRequest {
             header: RequestHeader {
                 id: new_request_id(),
                 request_type: "ClientSettings".to_string(),
                 session_id: Some(session_id.clone()),
                 protocol_version: Some(100),
             },
-            data: RequestData::ClientSettings(ClientSettingsRequest {
-                data: ClientSettingsData {
-                    requested_policies_and_current_versions: PoliciesAndVersions {
-                        range: Vec::new(),
-                        mep: self.params.use_internal_gateway_ip.then(String::new),
-                    },
+            data: RequestData::ClientSettings(Named(ClientSettingsRequest {
+                requested_policies_and_current_versions: PoliciesAndVersions {
+                    range: Vec::new(),
+                    mep: self.params.use_internal_gateway_ip.then(String::new),
                 },
-            }),
+            })),
         }
     }
 
-    fn new_signout_request(&self, session_id: &SessionId) -> CccClientRequestData {
-        CccClientRequestData {
+    fn new_signout_request(&self, session_id: &SessionId) -> CccClientRequest {
+        CccClientRequest {
             header: RequestHeader {
                 id: new_request_id(),
                 request_type: "Signout".to_string(),
@@ -181,8 +179,8 @@ impl CccGatewayConnector {
         }
     }
 
-    fn new_client_hello_request(&self) -> CccClientRequestData {
-        CccClientRequestData {
+    fn new_client_hello_request(&self) -> CccClientRequest {
+        CccClientRequest {
             header: RequestHeader {
                 id: new_request_id(),
                 request_type: "ClientHello".to_string(),
@@ -199,8 +197,8 @@ impl CccGatewayConnector {
         }
     }
 
-    fn new_enroll_certificate_request(&self, registration_key: &str, password: &str) -> CccClientRequestData {
-        CccClientRequestData {
+    fn new_enroll_certificate_request(&self, registration_key: &str, password: &str) -> CccClientRequest {
+        CccClientRequest {
             header: RequestHeader {
                 id: new_request_id(),
                 request_type: "CertEnrollmentRequest".to_string(),
@@ -217,8 +215,8 @@ impl CccGatewayConnector {
         }
     }
 
-    fn new_renew_certificate_request<T: AsRef<[u8]>>(&self, pkcs12: T, password: &str) -> CccClientRequestData {
-        CccClientRequestData {
+    fn new_renew_certificate_request<T: AsRef<[u8]>>(&self, pkcs12: T, password: &str) -> CccClientRequest {
+        CccClientRequest {
             header: RequestHeader {
                 id: new_request_id(),
                 request_type: "CertRenewalRequest".to_string(),
@@ -232,9 +230,9 @@ impl CccGatewayConnector {
         }
     }
 
-    async fn send_request(&self, request: CccClientRequestData, timeout: Duration) -> anyhow::Result<SExpression> {
+    async fn send_request(&self, request: CccClientRequest, timeout: Duration) -> anyhow::Result<SExpression> {
         let with_cert = matches!(request.data, RequestData::Auth(_));
-        let expr = SExpression::from(CccClientRequest { data: request });
+        let expr = SExpression::from_named(&request)?;
 
         let mut builder = reqwest::Client::builder().connect_timeout(CONNECT_TIMEOUT);
 
@@ -302,23 +300,30 @@ impl CccGatewayConnector {
         reply.parse::<SExpression>()
     }
 
-    async fn send_ccc_request(&self, req: CccClientRequestData, timeout: Duration) -> anyhow::Result<ResponseData> {
-        self.send_request(req, timeout)
+    async fn send_ccc_request<T: DeserializeOwned>(
+        &self,
+        req: CccClientRequest,
+        timeout: Duration,
+        invalid_reply_error: &str,
+    ) -> anyhow::Result<T> {
+        let response = self
+            .send_request(req, timeout)
             .await?
-            .try_into::<CccServerResponse>()?
-            .data
-            .into_data()
+            .into_named::<CccServerResponse<T>>()
+            .map_err(|e| {
+                warn!("Unexpected reply from server: {e}");
+                anyhow!(i18n::translate(invalid_reply_error))
+            })?;
+        response.into_data()
     }
 
     async fn get_gateway_information_uncached(&self) -> anyhow::Result<GatewayInformation> {
-        let data = self
-            .send_ccc_request(self.new_client_hello_request(), SHORT_TIMEOUT)
-            .await?;
-
-        match data {
-            ResponseData::ServerInfo(data) => Ok(data),
-            _ => Err(anyhow!(tr!("error-invalid-gateway-info"))),
-        }
+        self.send_ccc_request(
+            self.new_client_hello_request(),
+            SHORT_TIMEOUT,
+            "error-invalid-gateway-info",
+        )
+        .await
     }
 
     async fn get_gateway_information_from_db(&self, path: &Path) -> anyhow::Result<Option<GatewayInformation>> {
@@ -370,28 +375,22 @@ impl GatewayConnector for CccGatewayConnector {
     async fn authenticate(&self, username: &str) -> anyhow::Result<AuthResponse> {
         let req = self.new_auth_request(username);
 
-        match self.send_ccc_request(req, LONG_TIMEOUT).await? {
-            ResponseData::Auth(data) => Ok(data),
-            _ => Err(anyhow!(tr!("error-invalid-auth-response"))),
-        }
+        self.send_ccc_request(req, LONG_TIMEOUT, "error-invalid-auth-response")
+            .await
     }
 
     async fn challenge_code(&self, session_id: &SessionId, user_input: &str) -> anyhow::Result<AuthResponse> {
         let req = self.new_challenge_code_request(session_id, user_input);
 
-        match self.send_ccc_request(req, LONG_TIMEOUT).await? {
-            ResponseData::Auth(data) => Ok(data),
-            _ => Err(anyhow!(tr!("error-invalid-auth-response"))),
-        }
+        self.send_ccc_request(req, LONG_TIMEOUT, "error-invalid-auth-response")
+            .await
     }
 
     async fn get_client_settings(&self, session_id: &SessionId) -> anyhow::Result<ClientSettingsResponse> {
         let req = self.new_client_settings_request(session_id);
 
-        match self.send_ccc_request(req, CLIENT_SETTINGS_TIMEOUT).await? {
-            ResponseData::ClientSettings(data) => Ok(data),
-            _ => Err(anyhow!(tr!("error-invalid-client-settings"))),
-        }
+        self.send_ccc_request(req, CLIENT_SETTINGS_TIMEOUT, "error-invalid-client-settings")
+            .await
     }
 
     async fn get_gateway_information(&self) -> anyhow::Result<GatewayInformation> {
@@ -422,25 +421,22 @@ impl GatewayConnector for CccGatewayConnector {
     async fn enroll_certificate(&self, registration_key: &str, password: &str) -> anyhow::Result<CertificateResponse> {
         let req = self.new_enroll_certificate_request(registration_key, password);
 
-        match self.send_ccc_request(req, LONG_TIMEOUT).await? {
-            ResponseData::Certificate(data) => Ok(data),
-            _ => Err(anyhow!(tr!("error-invalid-cert-response"))),
-        }
+        self.send_ccc_request(req, LONG_TIMEOUT, "error-invalid-cert-response")
+            .await
     }
 
     async fn renew_certificate(&self, pkcs12: &[u8], password: &str) -> anyhow::Result<CertificateResponse> {
         let req = self.new_renew_certificate_request(pkcs12, password);
 
-        match self.send_ccc_request(req, LONG_TIMEOUT).await? {
-            ResponseData::Certificate(data) => Ok(data),
-            _ => Err(anyhow!(tr!("error-invalid-cert-response"))),
-        }
+        self.send_ccc_request(req, LONG_TIMEOUT, "error-invalid-cert-response")
+            .await
     }
 
     async fn signout(&self, session_id: &SessionId) -> anyhow::Result<()> {
         let req = self.new_signout_request(session_id);
 
-        self.send_ccc_request(req, SHORT_TIMEOUT).await?;
+        self.send_ccc_request::<IgnoredAny>(req, SHORT_TIMEOUT, "error-unexpected-reply")
+            .await?;
 
         Ok(())
     }
@@ -457,7 +453,7 @@ mod tests {
         };
         let request =
             CccGatewayConnector::new(Arc::new(params), CacheType::None).new_client_settings_request(&"session".into());
-        SExpression::from(CccClientRequest { data: request }).to_string()
+        SExpression::from_named(&request).unwrap().to_string()
     }
 
     #[test]

@@ -1,9 +1,6 @@
-use std::{fmt, marker::PhantomData};
+use std::fmt;
 
-use serde::{
-    Deserialize, Deserializer, Serialize, Serializer,
-    de::{Error, Visitor},
-};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
 /// String separated with commas or semicolons
 #[derive(Default, Clone, PartialEq)]
@@ -104,65 +101,6 @@ impl fmt::Debug for ObfuscatedString {
     }
 }
 
-/// Wrapper over possibly empty non-string values
-#[derive(Default, Debug, Clone, PartialEq)]
-pub struct Maybe<T>(pub Option<T>);
-
-impl<T: Serialize> Serialize for Maybe<T> {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        match self.0 {
-            Some(ref v) => v.serialize(serializer),
-            None => "".serialize(serializer),
-        }
-    }
-}
-
-impl<'de, T: TryFrom<u64>> Deserialize<'de> for Maybe<T> {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        deserializer.deserialize_any(MaybeVisitor(PhantomData))
-    }
-}
-
-#[derive(Default)]
-struct MaybeVisitor<T>(PhantomData<T>);
-
-impl<T: TryFrom<u64>> Visitor<'_> for MaybeVisitor<T> {
-    type Value = Maybe<T>;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        write!(formatter, "u64 value or empty string")
-    }
-
-    fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E>
-    where
-        E: Error,
-    {
-        Ok(Maybe(Some(
-            v.try_into().map_err(|_| Error::custom("Cannot convert from u64"))?,
-        )))
-    }
-
-    fn visit_str<E>(self, _: &str) -> Result<Self::Value, E>
-    where
-        E: Error,
-    {
-        Ok(Maybe(None))
-    }
-
-    fn visit_string<E>(self, _: String) -> Result<Self::Value, E>
-    where
-        E: Error,
-    {
-        Ok(Maybe(None))
-    }
-}
-
 #[derive(Default, Clone, PartialEq)]
 pub struct SessionId(pub String);
 
@@ -224,110 +162,6 @@ impl fmt::Debug for SessionId {
     }
 }
 
-/// String which the S-expression conversion may have typed as a number or a boolean
-#[derive(Default, Clone, PartialEq, Eq)]
-pub struct AnyString(pub String);
-
-impl Serialize for AnyString {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        self.0.serialize(serializer)
-    }
-}
-
-impl<'de> Deserialize<'de> for AnyString {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        deserializer.deserialize_any(AnyStringVisitor)
-    }
-}
-
-struct AnyStringVisitor;
-
-impl Visitor<'_> for AnyStringVisitor {
-    type Value = AnyString;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        write!(formatter, "string, number or boolean")
-    }
-
-    fn visit_bool<E>(self, v: bool) -> Result<Self::Value, E>
-    where
-        E: Error,
-    {
-        Ok(AnyString(v.to_string()))
-    }
-
-    fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E>
-    where
-        E: Error,
-    {
-        Ok(AnyString(v.to_string()))
-    }
-
-    fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E>
-    where
-        E: Error,
-    {
-        Ok(AnyString(v.to_string()))
-    }
-
-    fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E>
-    where
-        E: Error,
-    {
-        Ok(AnyString(v.to_string()))
-    }
-
-    fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
-    where
-        E: Error,
-    {
-        Ok(AnyString(v.to_owned()))
-    }
-
-    fn visit_string<E>(self, v: String) -> Result<Self::Value, E>
-    where
-        E: Error,
-    {
-        Ok(AnyString(v))
-    }
-}
-
-impl From<String> for AnyString {
-    fn from(value: String) -> Self {
-        Self(value)
-    }
-}
-
-impl From<AnyString> for String {
-    fn from(value: AnyString) -> Self {
-        value.0
-    }
-}
-
-impl<'a> From<&'a str> for AnyString {
-    fn from(value: &'a str) -> Self {
-        Self(value.to_owned())
-    }
-}
-
-impl fmt::Display for AnyString {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
-
-impl fmt::Debug for AnyString {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:?}", self.0)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -372,58 +206,5 @@ mod tests {
 
         let deserialized = serde_json::from_str::<Data>(&serialized).unwrap();
         assert_eq!(deserialized, data);
-    }
-
-    #[test]
-    fn test_maybe() {
-        #[derive(Serialize, Deserialize, PartialEq, Debug)]
-        struct Data {
-            field: Maybe<u64>,
-        }
-
-        let some_data = Data {
-            field: Maybe(Some(123)),
-        };
-
-        let serialized = serde_json::to_string(&some_data).unwrap();
-        assert_eq!(serialized, r#"{"field":123}"#);
-
-        let deserialized = serde_json::from_str::<Data>(&serialized).unwrap();
-        assert_eq!(deserialized, some_data);
-
-        let none = serde_json::from_str::<Data>(r#"{"field":""}"#).unwrap();
-        assert!(none.field.0.is_none());
-    }
-
-    #[test]
-    fn test_any_string() {
-        #[derive(Serialize, Deserialize, PartialEq, Debug)]
-        struct Data {
-            field: AnyString,
-        }
-
-        let data = Data {
-            field: AnyString("1234567".to_owned()),
-        };
-
-        let serialized = serde_json::to_string(&data).unwrap();
-        assert_eq!(serialized, r#"{"field":"1234567"}"#);
-
-        let deserialized = serde_json::from_str::<Data>(&serialized).unwrap();
-        assert_eq!(deserialized, data);
-
-        let deserialized = serde_json::from_str::<Data>(r#"{"field":1234567}"#).unwrap();
-        assert_eq!(deserialized, data);
-
-        let deserialized = serde_json::from_str::<Data>(r#"{"field":-12}"#).unwrap();
-        assert_eq!(deserialized.field.0, "-12");
-
-        let deserialized = serde_json::from_str::<Data>(r#"{"field":1.5}"#).unwrap();
-        assert_eq!(deserialized.field.0, "1.5");
-
-        let deserialized = serde_json::from_str::<Data>(r#"{"field":true}"#).unwrap();
-        assert_eq!(deserialized.field.0, "true");
-
-        assert!(serde_json::from_str::<Data>(r#"{"field":[1]}"#).is_err());
     }
 }

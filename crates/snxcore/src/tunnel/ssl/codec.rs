@@ -5,12 +5,7 @@ use bytes::{Buf, BufMut, BytesMut};
 use serde::Serialize;
 use tokio_util::codec::{Decoder, Encoder};
 
-use crate::{
-    model::proto::{
-        ClientHello, ClientHelloData, DisconnectRequest, DisconnectRequestData, KeepaliveRequest, KeepaliveRequestData,
-    },
-    sexpr::SExpression,
-};
+use crate::sexpr::{NamedObject, SExpression};
 
 const PKT_CONTROL: u32 = 1;
 const PKT_DATA: u32 = 2;
@@ -30,35 +25,14 @@ impl fmt::Debug for SlimPacketType {
 }
 
 impl SlimPacketType {
-    pub fn control<T>(data: T) -> Self
-    where
-        T: Serialize + Default,
-    {
-        SlimPacketType::Control(data.into())
+    pub fn control<T: NamedObject + Serialize>(data: &T) -> anyhow::Result<Self> {
+        Ok(SlimPacketType::Control(SExpression::from_named(data)?))
     }
 }
 
 impl From<Vec<u8>> for SlimPacketType {
     fn from(value: Vec<u8>) -> Self {
         SlimPacketType::Data(value)
-    }
-}
-
-impl From<ClientHelloData> for SlimPacketType {
-    fn from(value: ClientHelloData) -> Self {
-        SlimPacketType::control(ClientHello { data: value })
-    }
-}
-
-impl From<KeepaliveRequestData> for SlimPacketType {
-    fn from(value: KeepaliveRequestData) -> Self {
-        SlimPacketType::control(KeepaliveRequest { data: value })
-    }
-}
-
-impl From<DisconnectRequestData> for SlimPacketType {
-    fn from(value: DisconnectRequestData) -> Self {
-        SlimPacketType::control(DisconnectRequest { data: value })
     }
 }
 
@@ -126,9 +100,10 @@ impl Encoder<SlimPacketType> for SlimProtocolCodec {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::proto::KeepaliveRequest;
 
     fn keepalive() -> SlimPacketType {
-        SlimPacketType::from(KeepaliveRequestData { id: "42".to_owned() })
+        SlimPacketType::control(&KeepaliveRequest { id: "42".to_owned() }).unwrap()
     }
 
     #[test]

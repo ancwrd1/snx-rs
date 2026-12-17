@@ -756,7 +756,7 @@ impl Ikev1TunnelConnector {
 
         debug!("Machine name: {:?}", machine_name);
 
-        let realm_expr = auth::auth_blob(&self.params, &info, machine_name);
+        let realm_expr = auth::auth_blob(&self.params, &info, machine_name)?;
 
         trace!("Authentication blob: {}", realm_expr);
 

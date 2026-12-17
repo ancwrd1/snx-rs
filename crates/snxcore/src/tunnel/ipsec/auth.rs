@@ -164,7 +164,11 @@ pub(crate) fn machine_name(certificate: &dyn ClientCertificate) -> Option<String
         })
 }
 
-pub(crate) fn auth_blob(params: &TunnelParams, info: &GatewayInformation, machine_name: Option<String>) -> SExpression {
+pub(crate) fn auth_blob(
+    params: &TunnelParams,
+    info: &GatewayInformation,
+    machine_name: Option<String>,
+) -> anyhow::Result<SExpression> {
     let mut client_logging_data = params
         .client_logging_data
         .as_ref()
@@ -191,7 +195,7 @@ pub(crate) fn auth_blob(params: &TunnelParams, info: &GatewayInformation, machin
         client_logging_data: Some(client_logging_data),
     };
 
-    SExpression::from(&realm)
+    SExpression::from_value(&realm)
 }
 
 /// The `msg_obj` S-expression that trails the challenge prompt, in both the

@@ -234,7 +234,7 @@ impl Ikev2TunnelConnector {
 
         debug!("Machine name: {:?}", machine_name);
 
-        let auth_blob = auth::auth_blob(&self.params, &info, machine_name.clone());
+        let auth_blob = auth::auth_blob(&self.params, &info, machine_name.clone())?;
 
         trace!("Authentication blob: {}", auth_blob);
 

@@ -5,8 +5,20 @@ use i18n::tr;
 use num_traits::Num;
 use pest::{Parser, iterators::Pairs};
 use pest_derive::Parser;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde::{
+    Deserialize, Deserializer, Serialize, Serializer,
+    de::{DeserializeOwned, Error as _, Visitor},
+};
+
+mod de;
+mod named;
+mod ser;
+
+use named::NAMED_MARKER;
+pub use named::{Named, NamedObject};
+
+/// Lets an `SExpression` be a field of a deserialized type, received as its text and parsed back.
+const RAW_MARKER: &str = "$snxcore::sexpr::SExpression";
 
 type RulePairs<'a> = Pairs<'a, Rule>;
 
@@ -27,11 +39,20 @@ impl SExpression {
         self.as_object().and_then(|(n, _)| n.as_deref())
     }
 
-    pub fn try_into<D>(self) -> anyhow::Result<D>
-    where
-        for<'a> D: Deserialize<'a>,
-    {
-        Ok(serde_json::from_value(self.to_json())?)
+    pub fn from_value<T: Serialize + ?Sized>(value: &T) -> anyhow::Result<Self> {
+        Ok(ser::to_sexpr(value)?)
+    }
+
+    pub fn from_named<T: NamedObject + Serialize>(value: &T) -> anyhow::Result<Self> {
+        Self::from_value(&Named(value))
+    }
+
+    pub fn try_into<D: DeserializeOwned>(self) -> anyhow::Result<D> {
+        Ok(de::from_sexpr(&self)?)
+    }
+
+    pub fn into_named<D: NamedObject + DeserializeOwned>(self) -> anyhow::Result<D> {
+        Ok(self.try_into::<Named<D>>()?.0)
     }
 
     pub fn get(&self, path: &str) -> Option<&SExpression> {
@@ -127,55 +148,49 @@ impl SExpression {
 
         format!("(\n{formatted_items})")
     }
+}
 
-    pub fn to_json(&self) -> Value {
+impl Serialize for SExpression {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
-            Self::Null => Value::Null,
-            Self::Value(v) => to_json_value(v),
-            Self::Object(name, fields) => to_json_object(name.as_deref(), fields),
-            SExpression::Array(elements) => Value::Array(elements.iter().map(|v| v.to_json()).collect()),
-        }
-    }
-
-    fn from_json(json: Value) -> Self {
-        match json {
-            Value::Null => Self::Null,
-            Value::Bool(v) => Self::Value(v.to_string()),
-            Value::Number(v) => Self::Value(v.to_string()),
-            Value::String(v) => Self::Value(v.to_string()),
-            Value::Array(v) => Self::Array(v.into_iter().map(Self::from_json).collect()),
-            Value::Object(v) => match v.iter().next() {
-                Some((key, value)) if key.starts_with('(') => Self::Object(
-                    Some(key[1..].to_string()),
-                    value
-                        .as_object()
-                        .cloned()
-                        .unwrap_or_default()
-                        .into_iter()
-                        .map(|(k, v)| (k.to_string(), Self::from_json(v.clone())))
-                        .collect(),
-                ),
-                _ => Self::Object(None, v.into_iter().map(|(k, v)| (k, Self::from_json(v))).collect()),
-            },
+            SExpression::Null => serializer.serialize_unit(),
+            expr => serializer.serialize_newtype_struct(RAW_MARKER, &expr.to_string()),
         }
     }
 }
 
-impl<T: Serialize> From<T> for SExpression {
-    fn from(value: T) -> Self {
-        let json = serde_json::to_value(value).unwrap_or_default();
-        Self::from_json(json)
+impl<'de> Deserialize<'de> for SExpression {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_newtype_struct(RAW_MARKER, RawVisitor)
     }
 }
 
-impl<T> TryFrom<SExpression> for (T,)
-where
-    for<'a> T: Deserialize<'a>,
-{
-    type Error = anyhow::Error;
+struct RawVisitor;
 
-    fn try_from(value: SExpression) -> Result<Self, Self::Error> {
-        Ok(serde_json::from_value(value.to_json())?)
+impl<'de> Visitor<'de> for RawVisitor {
+    type Value = SExpression;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        write!(formatter, "S-expression text")
+    }
+
+    fn visit_unit<E: serde::de::Error>(self) -> Result<SExpression, E> {
+        Ok(SExpression::Null)
+    }
+
+    fn visit_none<E: serde::de::Error>(self) -> Result<SExpression, E> {
+        Ok(SExpression::Null)
+    }
+
+    fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<SExpression, E> {
+        v.parse().map_err(E::custom)
+    }
+
+    fn visit_newtype_struct<D: Deserializer<'de>>(self, deserializer: D) -> Result<SExpression, D::Error> {
+        match Option::<String>::deserialize(deserializer)? {
+            Some(text) => text.parse().map_err(D::Error::custom),
+            None => Ok(SExpression::Null),
+        }
     }
 }
 
@@ -194,24 +209,6 @@ impl fmt::Display for SExpression {
     }
 }
 
-fn to_json_value(v: &str) -> Value {
-    if let Ok(i) = v.parse::<u32>()
-        && i.to_string() == v
-    {
-        Value::Number(i.into())
-    } else if v.starts_with("0x") {
-        if let Ok(h) = u32::from_str_radix(v.trim_start_matches("0x"), 16) {
-            Value::Number(h.into())
-        } else {
-            Value::String(v.to_string())
-        }
-    } else if let Ok(b) = v.parse::<bool>() {
-        Value::Bool(b)
-    } else {
-        Value::String(v.to_string())
-    }
-}
-
 fn maybe_quote(value: &str) -> Cow<'_, str> {
     if value.contains(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '-' && c != '.') {
         Cow::Owned(format!("\"{value}\""))
@@ -222,20 +219,6 @@ fn maybe_quote(value: &str) -> Cow<'_, str> {
 
 fn format_value(value: &str) -> String {
     format!("({})", maybe_quote(value))
-}
-
-fn to_json_object<N: AsRef<str>, K: AsRef<str>>(name: Option<N>, fields: &BTreeMap<K, SExpression>) -> Value {
-    let inner = Value::Object(
-        fields
-            .iter()
-            .map(|(k, v)| (k.as_ref().to_string(), v.to_json()))
-            .collect(),
-    );
-    if let Some(name) = name {
-        Value::Object([(format!("({}", name.as_ref()), inner)].into_iter().collect())
-    } else {
-        inner
-    }
 }
 
 fn indent(level: u32) -> String {
@@ -303,9 +286,11 @@ fn parse_value(mut pairs: RulePairs) -> anyhow::Result<SExpression> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde::Deserialize;
+
     use crate::model::proto::{
-        CccClientRequest, CccClientRequestData, CccServerResponse, RequestData, RequestHeader, ResponseData,
-        SignOutRequest,
+        AuthResponse, CccClientRequest, CccServerResponse, ClientHello, ClientSettingsResponse, HelloReply,
+        NetworkRange, RequestData, RequestHeader, SignOutRequest,
     };
 
     #[test]
@@ -315,6 +300,11 @@ mod tests {
 
         println!("{expr:#?}");
         println!("{expr}");
+
+        let hello = expr.into_named::<ClientHello>().unwrap();
+        assert_eq!(hello.protocol_minor_version, Some(1));
+        assert_eq!(hello.office_mode.keep_address, Some(false));
+        assert_eq!(hello.cookie, "x1234567890");
     }
 
     #[test]
@@ -346,11 +336,14 @@ mod tests {
             ))
         );
 
-        let json = expr.to_json();
-        println!("{json:#?}");
-
-        let from_json = SExpression::from_json(json);
-        assert_eq!(from_json, expr);
+        let reply = expr.into_named::<HelloReply>().unwrap();
+        assert_eq!(
+            reply.range.unwrap()[1],
+            NetworkRange {
+                from: "172.16.0.0".parse().unwrap(),
+                to: "172.16.255.255".parse().unwrap(),
+            }
+        );
     }
 
     #[test]
@@ -367,6 +360,15 @@ mod tests {
         let expr = data.parse::<SExpression>().unwrap();
         println!("{expr:#?}");
         println!("{expr}");
+
+        let auth = expr
+            .into_named::<CccServerResponse<AuthResponse>>()
+            .unwrap()
+            .into_data()
+            .unwrap();
+        assert_eq!(auth.authn_status, "done");
+        assert_eq!(auth.is_authenticated, Some(true));
+        assert!(auth.active_key.is_some());
     }
 
     #[test]
@@ -389,7 +391,7 @@ mod tests {
             key: Option<u32>,
         }
         let data = Data { key: None };
-        let expr = SExpression::from(&data);
+        let expr = SExpression::from_value(&data).unwrap();
         assert_eq!(expr.get("key"), Some(&SExpression::Null));
     }
 
@@ -414,7 +416,7 @@ mod tests {
         let data = Data {
             key: "Hello_world!".to_owned(),
         };
-        let expr = SExpression::from(&data);
+        let expr = SExpression::from_value(&data).unwrap();
 
         let inner = expr.get("key").unwrap().as_value().unwrap();
         assert_eq!(inner, "Hello_world!");
@@ -432,7 +434,7 @@ mod tests {
         let data = Data {
             key: "Hello_world".to_owned(),
         };
-        let expr = SExpression::from(&data);
+        let expr = SExpression::from_value(&data).unwrap();
 
         let inner = expr.get("key").unwrap().as_value().unwrap();
         assert_eq!(inner, "Hello_world");
@@ -444,18 +446,16 @@ mod tests {
     #[test]
     fn test_signout_request() {
         let req = CccClientRequest {
-            data: CccClientRequestData {
-                header: RequestHeader {
-                    id: 0,
-                    request_type: "Signout".to_string(),
-                    session_id: Some("1234".into()),
-                    protocol_version: Some(100),
-                },
-                data: RequestData::SignOut(SignOutRequest::default()),
+            header: RequestHeader {
+                id: 0,
+                request_type: "Signout".to_string(),
+                session_id: Some("1234".into()),
+                protocol_version: Some(100),
             },
+            data: RequestData::SignOut(SignOutRequest::default()),
         };
 
-        let expr = SExpression::from(&req);
+        let expr = SExpression::from_named(&req).unwrap();
         let s_expr = expr.to_string();
         assert!(s_expr.contains("RequestData ()"));
     }
@@ -504,8 +504,8 @@ mod tests {
         assert_eq!(decoded, sexpr);
     }
 
-    fn parse_auth_response(username: &str, server_cn: &str) -> ResponseData {
-        let text = format!(
+    fn auth_response(username: &str, server_cn: &str) -> String {
+        format!(
             r#"(CCCserverResponse
     :ResponseHeader (
         :id (3)
@@ -523,54 +523,280 @@ mod tests {
         :username ({username})
     )
 )"#
-        );
-        let sexpr = text.parse::<SExpression>().unwrap();
-        let response: CccServerResponse = sexpr.try_into().unwrap();
-        response.data.data
+        )
+    }
+
+    fn parse_auth_response(username: &str, server_cn: &str) -> AuthResponse {
+        auth_response(username, server_cn)
+            .parse::<SExpression>()
+            .unwrap()
+            .into_named::<CccServerResponse<AuthResponse>>()
+            .unwrap()
+            .into_data()
+            .unwrap()
     }
 
     #[test]
     fn test_auth_response_numeric_strings() {
-        let ResponseData::Auth(auth) = parse_auth_response("1234567", "42") else {
-            panic!("Not an auth response");
-        };
-        assert_eq!(auth.username, Some("1234567".into()));
-        assert_eq!(auth.server_cn, Some("42".into()));
-        assert_eq!(auth.server_fingerprint, Some("".into()));
+        let auth = parse_auth_response("1234567", "42");
+        assert_eq!(auth.username.as_deref(), Some("1234567"));
+        assert_eq!(auth.server_cn.as_deref(), Some("42"));
+        assert_eq!(auth.server_fingerprint, None);
+        assert_eq!(auth.is_authenticated, Some(true));
+        assert_eq!(auth.active_key_timeout, Some(28800));
     }
 
     #[test]
     fn test_auth_response_leading_zeros() {
-        let ResponseData::Auth(auth) = parse_auth_response("0012345", "0") else {
-            panic!("Not an auth response");
-        };
-        assert_eq!(auth.username, Some("0012345".into()));
-        assert_eq!(auth.server_cn, Some("0".into()));
-    }
-
-    #[test]
-    fn test_leading_zeros_value() {
-        assert_eq!(to_json_value("0012345"), Value::String("0012345".to_owned()));
-        assert_eq!(to_json_value("+5"), Value::String("+5".to_owned()));
-        assert_eq!(to_json_value("0"), Value::Number(0.into()));
-        assert_eq!(to_json_value("12345"), Value::Number(12345.into()));
+        let auth = parse_auth_response("0012345", "0x1A");
+        assert_eq!(auth.username.as_deref(), Some("0012345"));
+        assert_eq!(auth.server_cn.as_deref(), Some("0x1A"));
     }
 
     #[test]
     fn test_auth_response_alphanumeric_strings() {
-        let ResponseData::Auth(auth) = parse_auth_response("user1", "gw.example.com") else {
-            panic!("Not an auth response");
-        };
-        assert_eq!(auth.username, Some("user1".into()));
-        assert_eq!(auth.server_cn, Some("gw.example.com".into()));
+        let auth = parse_auth_response("user1", "gw.example.com");
+        assert_eq!(auth.username.as_deref(), Some("user1"));
+        assert_eq!(auth.server_cn.as_deref(), Some("gw.example.com"));
     }
 
     #[test]
     fn test_auth_response_boolean_string() {
-        let ResponseData::Auth(auth) = parse_auth_response("true", "false") else {
-            panic!("Not an auth response");
+        let auth = parse_auth_response("true", "false");
+        assert_eq!(auth.username.as_deref(), Some("true"));
+        assert_eq!(auth.server_cn.as_deref(), Some("false"));
+    }
+
+    #[test]
+    fn test_header_fields() {
+        let response = auth_response("user", "cn")
+            .parse::<SExpression>()
+            .unwrap()
+            .into_named::<CccServerResponse<AuthResponse>>()
+            .unwrap();
+        assert_eq!(response.header.id, Some(3));
+        assert_eq!(response.header.return_code, 600);
+        assert_eq!(response.header.session_id.0, "abcdef");
+    }
+
+    #[test]
+    fn test_empty_response_data_is_an_error() {
+        let text = "(CCCserverResponse :ResponseHeader (:id () :type (UserPass) :session_id () :return_code (403)) :ResponseData ())";
+        let response = text
+            .parse::<SExpression>()
+            .unwrap()
+            .into_named::<CccServerResponse<AuthResponse>>()
+            .unwrap();
+        assert_eq!(response.header.id, None);
+        let err = response.into_data().unwrap_err();
+        assert!(err.to_string().contains("403"));
+    }
+
+    #[test]
+    fn test_wrong_response_type_is_an_error() {
+        let text = auth_response("user", "cn").parse::<SExpression>().unwrap();
+        assert!(text.into_named::<CccServerResponse<ClientSettingsResponse>>().is_err());
+    }
+
+    #[test]
+    fn test_typed_values() {
+        #[derive(Deserialize)]
+        struct Data {
+            text: String,
+            number: u16,
+            signed: i32,
+            hex: u32,
+            flag: bool,
+            float: f64,
+            empty: Option<u32>,
+            missing: Option<u32>,
+            list: Vec<String>,
+            empty_list: Vec<String>,
+        }
+
+        let data: Data = "(:text (007) :number (0080) :signed (-5) :hex (0x10) :flag (false) :float (1.5) :empty () :list (: (1) : (b)) :empty_list ())"
+            .parse::<SExpression>()
+            .unwrap()
+            .try_into()
+            .unwrap();
+
+        assert_eq!(data.text, "007");
+        assert_eq!(data.number, 80);
+        assert_eq!(data.signed, -5);
+        assert_eq!(data.hex, 16);
+        assert!(!data.flag);
+        assert_eq!(data.float, 1.5);
+        assert_eq!(data.empty, None);
+        assert_eq!(data.missing, None);
+        assert_eq!(data.list, ["1", "b"]);
+        assert!(data.empty_list.is_empty());
+    }
+
+    #[test]
+    fn test_invalid_values() {
+        #[derive(Deserialize, Debug)]
+        struct Number {
+            #[allow(dead_code)]
+            key: u8,
+        }
+        #[derive(Deserialize, Debug)]
+        struct Flag {
+            #[allow(dead_code)]
+            key: bool,
+        }
+
+        let parse = |text: &str| text.parse::<SExpression>().unwrap();
+        assert!(parse("(:key (abc))").try_into::<Number>().is_err());
+        assert!(parse("(:key (256))").try_into::<Number>().is_err());
+        assert!(parse("(:key ())").try_into::<Number>().is_err());
+        assert!(parse("(:key (1))").try_into::<Flag>().is_err());
+    }
+
+    #[test]
+    fn test_untyped_values_are_strings() {
+        #[derive(Deserialize, Debug, PartialEq)]
+        #[serde(untagged)]
+        enum Untyped {
+            Text(String),
+            List(Vec<Untyped>),
+            Map(BTreeMap<String, Untyped>),
+        }
+
+        let value: Untyped = "(:a (1) :b (true) :c (: (x)) :d (name :e (2)))"
+            .parse::<SExpression>()
+            .unwrap()
+            .try_into()
+            .unwrap();
+        let text = |v: &str| Untyped::Text(v.to_owned());
+        assert_eq!(
+            value,
+            Untyped::Map(BTreeMap::from([
+                ("a".to_owned(), text("1")),
+                ("b".to_owned(), text("true")),
+                ("c".to_owned(), Untyped::List(vec![text("x")])),
+                (
+                    "d".to_owned(),
+                    Untyped::Map(BTreeMap::from([("e".to_owned(), text("2"))]))
+                ),
+            ]))
+        );
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Default, PartialEq)]
+    struct Inner {
+        value: u32,
+    }
+
+    impl NamedObject for Inner {
+        const NAME: &'static str = "inner";
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Default, PartialEq)]
+    struct Outer {
+        id: u32,
+        inner: Named<Inner>,
+        raw: Option<SExpression>,
+    }
+
+    impl NamedObject for Outer {
+        const NAME: &'static str = "outer";
+    }
+
+    #[test]
+    fn test_named_objects_roundtrip() {
+        let outer = Outer {
+            id: 1,
+            inner: Named(Inner { value: 2 }),
+            raw: Some("(192.0.2.1 :netmask (255.255.255.0))".parse().unwrap()),
         };
-        assert_eq!(auth.username, Some("true".into()));
-        assert_eq!(auth.server_cn, Some("false".into()));
+
+        let expr = SExpression::from_named(&outer).unwrap();
+        assert_eq!(expr.object_name(), Some("outer"));
+        assert_eq!(expr.get("outer:inner").unwrap().object_name(), Some("inner"));
+        assert_eq!(expr.get("outer:raw").unwrap().object_name(), Some("192.0.2.1"));
+        assert_eq!(
+            expr.to_string(),
+            "(outer\n\t:id (1)\n\t:inner (inner\n\t\t:value (2))\n\t:raw (192.0.2.1\n\t\t:netmask (255.255.255.0)))"
+        );
+
+        let decoded = expr.to_string().parse::<SExpression>().unwrap();
+        assert_eq!(decoded.into_named::<Outer>().unwrap(), outer);
+    }
+
+    #[test]
+    fn test_named_object_without_fields() {
+        #[derive(Serialize, Deserialize, Debug, Default, PartialEq)]
+        struct Empty {}
+
+        impl NamedObject for Empty {
+            const NAME: &'static str = "empty";
+        }
+
+        let expr = SExpression::from_named(&Empty {}).unwrap();
+        assert_eq!(expr.to_string(), "(empty)");
+        assert_eq!(
+            expr.to_string()
+                .parse::<SExpression>()
+                .unwrap()
+                .into_named::<Empty>()
+                .unwrap(),
+            Empty {}
+        );
+    }
+
+    #[test]
+    fn test_wrong_object_name_is_an_error() {
+        let parse = |text: &str| text.parse::<SExpression>().unwrap();
+
+        let err = parse("(other :value (1))").into_named::<Inner>().unwrap_err();
+        assert_eq!(err.to_string(), "expected `inner` object, found `other`");
+
+        let err = parse("(:value (1))").into_named::<Inner>().unwrap_err();
+        assert_eq!(err.to_string(), "expected `inner` object, found an unnamed object");
+
+        assert!(parse("(: (1))").into_named::<Inner>().is_err());
+        assert!(
+            parse("(outer :id (1) :inner (other :value (2)))")
+                .into_named::<Outer>()
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn test_raw_field() {
+        let outer = "(outer :id (1) :inner (inner :value (2)) :raw (:a (: (x) : (y)) :b (name :c (3))))"
+            .parse::<SExpression>()
+            .unwrap()
+            .into_named::<Outer>()
+            .unwrap();
+        let raw = outer.raw.unwrap();
+        assert_eq!(raw.get("a:1"), Some(&SExpression::Value("y".to_owned())));
+        assert_eq!(raw.get("b").unwrap().object_name(), Some("name"));
+        assert_eq!(raw.get("b:name:c"), Some(&SExpression::Value("3".to_owned())));
+
+        let outer = "(outer :id (1) :inner (inner :value (2)) :raw ())"
+            .parse::<SExpression>()
+            .unwrap()
+            .into_named::<Outer>()
+            .unwrap();
+        assert_eq!(outer.raw, None);
+    }
+
+    #[test]
+    fn test_unsupported_values_are_errors() {
+        #[derive(Serialize)]
+        struct Bytes<'a> {
+            #[serde(with = "serde_bytes_like")]
+            data: &'a [u8],
+        }
+
+        mod serde_bytes_like {
+            pub fn serialize<S: serde::Serializer>(data: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_bytes(data)
+            }
+        }
+
+        assert!(SExpression::from_value(&Bytes { data: b"abc" }).is_err());
+        assert!(SExpression::from_value(&BTreeMap::from([((1, 2), "x")])).is_err());
     }
 }

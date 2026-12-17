@@ -6,6 +6,7 @@ use tracing::trace;
 
 use crate::{
     model::{PromptInfo, wrappers::*},
+    sexpr::{Named, NamedObject, SExpression},
     util::snx_deobfuscate,
 };
 
@@ -24,12 +25,6 @@ pub struct OptionalRequest {
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ClientHello {
-    #[serde(rename = "(client_hello")]
-    pub data: ClientHelloData,
-}
-
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ClientHelloData {
     pub client_version: u32,
     pub protocol_version: u32,
     pub protocol_minor_version: Option<u32>,
@@ -39,14 +34,12 @@ pub struct ClientHelloData {
     pub cookie: String,
 }
 
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct HelloReply {
-    #[serde(rename = "(hello_reply")]
-    pub data: HelloReplyData,
+impl NamedObject for ClientHello {
+    const NAME: &'static str = "client_hello";
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct HelloReplyData {
+pub struct HelloReply {
     pub version: u32,
     pub protocol_version: u32,
     #[serde(rename = "OM")]
@@ -54,6 +47,10 @@ pub struct HelloReplyData {
     pub range: Option<Vec<NetworkRange>>,
     pub timeouts: Timeouts,
     pub optional: Option<OptionalResponse>,
+}
+
+impl NamedObject for HelloReply {
+    const NAME: &'static str = "hello_reply";
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -75,41 +72,36 @@ pub struct OptionalResponse {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CccClientRequest {
-    #[serde(rename = "(CCCclientRequest")]
-    pub data: CccClientRequestData,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct CccClientRequestData {
     #[serde(rename = "RequestHeader")]
     pub header: RequestHeader,
     #[serde(rename = "RequestData")]
     pub data: RequestData,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct CccServerResponse {
-    #[serde(rename = "(CCCserverResponse")]
-    pub data: CccServerResponseData,
+impl NamedObject for CccClientRequest {
+    const NAME: &'static str = "CCCclientRequest";
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct CccServerResponseData {
+pub struct CccServerResponse<T> {
     #[serde(rename = "ResponseHeader")]
     pub header: ResponseHeader,
     #[serde(rename = "ResponseData")]
-    pub data: ResponseData,
+    pub data: Option<T>,
 }
 
-impl CccServerResponseData {
-    pub fn into_data(self) -> anyhow::Result<ResponseData> {
-        match self.data {
-            ResponseData::Generic(v) if v.as_str().is_some_and(|s| s.is_empty()) => anyhow::bail!(i18n::tr!(
+impl<T> NamedObject for CccServerResponse<T> {
+    const NAME: &'static str = "CCCserverResponse";
+}
+
+impl<T> CccServerResponse<T> {
+    pub fn into_data(self) -> anyhow::Result<T> {
+        self.data.ok_or_else(|| {
+            anyhow::anyhow!(i18n::tr!(
                 "error-request-failed-error-code",
                 error_code = self.header.return_code
-            )),
-            other => Ok(other),
-        }
+            ))
+        })
     }
 }
 
@@ -186,13 +178,11 @@ impl ClientLoggingData {
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ClientSettingsRequest {
-    #[serde(rename = "(ClientSettings")]
-    pub data: ClientSettingsData,
+    pub requested_policies_and_current_versions: PoliciesAndVersions,
 }
 
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ClientSettingsData {
-    pub requested_policies_and_current_versions: PoliciesAndVersions,
+impl NamedObject for ClientSettingsRequest {
+    const NAME: &'static str = "ClientSettings";
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -211,7 +201,7 @@ pub enum RequestData {
     Auth(AuthRequest),
     MultiChallenge(MultiChallengeRequest),
     ClientHello { client_info: ClientInfo },
-    ClientSettings(ClientSettingsRequest),
+    ClientSettings(Named<ClientSettingsRequest>),
     SignOut(SignOutRequest),
     CertEnrollment(CertEnrollmentRequest),
     CertRenewal(CertRenewalRequest),
@@ -219,22 +209,11 @@ pub enum RequestData {
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ResponseHeader {
-    pub id: Maybe<u32>,
+    pub id: Option<u32>,
     #[serde(rename = "type")]
     pub response_type: String,
     pub session_id: SessionId,
     pub return_code: u32,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
-#[allow(clippy::large_enum_variant)]
-pub enum ResponseData {
-    Auth(AuthResponse),
-    ClientSettings(ClientSettingsResponse),
-    ServerInfo(GatewayInformation),
-    Certificate(CertificateResponse),
-    Generic(serde_json::Value),
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -242,15 +221,15 @@ pub struct AuthResponse {
     pub authn_status: String,
     pub is_authenticated: Option<bool>,
     pub active_key: Option<ObfuscatedString>,
-    pub server_fingerprint: Option<AnyString>,
-    pub server_cn: Option<AnyString>,
+    pub server_fingerprint: Option<String>,
+    pub server_cn: Option<String>,
     pub session_id: Option<SessionId>,
     pub active_key_timeout: Option<u64>,
     pub error_message: Option<ObfuscatedString>,
     pub error_id: Option<ObfuscatedString>,
     pub error_code: Option<u32>,
     pub prompt: Option<ObfuscatedString>,
-    pub username: Option<AnyString>,
+    pub username: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -262,23 +241,15 @@ pub struct ClientSettingsResponse {
 impl ClientSettingsResponse {
     /// The first external interface of the current gateway in the MEP policy, its own address when behind NAT.
     pub fn internal_gateway_ip(&self) -> Option<Ipv4Addr> {
-        let settings = self.updated_policies.mep.get("settings")?;
+        let settings = self.updated_policies.mep.as_ref()?.get("settings")?;
         let current = settings.get("current_gateway");
-        let gateways = settings.get("gateways_summary")?.as_object()?;
+        let (_, gateways) = settings.get("gateways_summary")?.as_object()?;
         let gateway = gateways
             .values()
             .find(|gateway| current.is_some() && gateway.get("gateway_name") == current)
             .or_else(|| gateways.values().next())?;
 
-        gateway
-            .get("ext_interfaces")?
-            .get(0)?
-            .as_object()?
-            .keys()
-            .next()?
-            .strip_prefix('(')?
-            .parse()
-            .ok()
+        gateway.get("ext_interfaces:0")?.object_name()?.parse().ok()
     }
 }
 
@@ -291,8 +262,7 @@ pub struct CertificateResponse {
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdatedPolicies {
     pub range: Range,
-    #[serde(default)]
-    pub mep: serde_json::Value,
+    pub mep: Option<SExpression>,
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -302,24 +272,21 @@ pub struct Range {
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct KeepaliveRequest {
-    #[serde(rename = "(keepalive")]
-    pub data: KeepaliveRequestData,
-}
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct KeepaliveRequestData {
     pub id: String,
+}
+
+impl NamedObject for KeepaliveRequest {
+    const NAME: &'static str = "keepalive";
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DisconnectRequest {
-    #[serde(rename = "(disconnect")]
-    pub data: DisconnectRequestData,
-}
-
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct DisconnectRequestData {
     pub code: String,
     pub message: Option<String>,
+}
+
+impl NamedObject for DisconnectRequest {
+    const NAME: &'static str = "disconnect";
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -620,7 +587,6 @@ pub struct AuthenticationRealm {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sexpr::SExpression;
 
     fn client_settings(mep: &str) -> ClientSettingsResponse {
         format!(
@@ -688,15 +654,236 @@ mod tests {
         let response = include_str!("../../tests/client_settings.txt")
             .parse::<SExpression>()
             .unwrap()
-            .try_into::<CccServerResponse>()
+            .into_named::<CccServerResponse<ClientSettingsResponse>>()
             .unwrap()
-            .data
             .into_data()
             .unwrap();
 
-        let ResponseData::ClientSettings(settings) = response else {
-            panic!("not a ClientSettings reply");
-        };
-        assert_eq!(settings.internal_gateway_ip(), Some(Ipv4Addr::new(1, 1, 1, 1)));
+        assert_eq!(response.internal_gateway_ip(), Some(Ipv4Addr::new(1, 1, 1, 1)));
     }
+
+    fn logging_data() -> ClientLoggingData {
+        ClientLoggingData {
+            client_name: Some("snx-rs".to_owned()),
+            os_name: Some("Windows".to_owned()),
+            device_id: Some("dev id".to_owned()),
+            mac_address: Some(StringList(vec![
+                "00:11:22:33:44:55".to_owned(),
+                "66:77:88:99:aa:bb".to_owned(),
+            ])),
+            physical_ip: Some(Ipv4Addr::new(192, 168, 1, 2)),
+            ..Default::default()
+        }
+    }
+
+    fn ccc_request(
+        request_type: &str,
+        session_id: Option<&str>,
+        protocol_version: Option<u32>,
+        data: RequestData,
+    ) -> String {
+        let request = CccClientRequest {
+            header: RequestHeader {
+                id: 7,
+                request_type: request_type.to_owned(),
+                session_id: session_id.map(Into::into),
+                protocol_version,
+            },
+            data,
+        };
+        SExpression::from_named(&request).unwrap().to_string()
+    }
+
+    #[test]
+    fn request_encodings() {
+        let cases = [
+            (
+                ccc_request(
+                    "UserPass",
+                    None,
+                    None,
+                    RequestData::Auth(AuthRequest {
+                        client_type: "TRAC".to_owned(),
+                        endpoint_os: None,
+                        username: Some("user".into()),
+                        password: Some("pass word".into()),
+                        client_logging_data: Some(logging_data()),
+                        selected_login_option: Some("vpn_Username_Password".to_owned()),
+                    }),
+                ),
+                AUTH,
+            ),
+            (
+                ccc_request(
+                    "MultiChallange",
+                    Some("abc"),
+                    None,
+                    RequestData::MultiChallenge(MultiChallengeRequest {
+                        client_type: "TRAC".to_owned(),
+                        auth_session_id: "abc".into(),
+                        user_input: "123456".into(),
+                    }),
+                ),
+                CHALLENGE,
+            ),
+            (
+                ccc_request(
+                    "ClientSettings",
+                    Some("abc"),
+                    Some(100),
+                    RequestData::ClientSettings(Named(ClientSettingsRequest {
+                        requested_policies_and_current_versions: PoliciesAndVersions {
+                            range: Vec::new(),
+                            mep: Some(String::new()),
+                        },
+                    })),
+                ),
+                SETTINGS,
+            ),
+            (
+                ccc_request(
+                    "ClientSettings",
+                    Some("abc"),
+                    Some(100),
+                    RequestData::ClientSettings(Named(ClientSettingsRequest {
+                        requested_policies_and_current_versions: PoliciesAndVersions {
+                            range: vec![NetworkRange {
+                                from: Ipv4Addr::new(10, 0, 0, 0),
+                                to: Ipv4Addr::new(10, 255, 255, 255),
+                            }],
+                            mep: None,
+                        },
+                    })),
+                ),
+                SETTINGS_NO_MEP,
+            ),
+            (
+                ccc_request(
+                    "Signout",
+                    Some("abc"),
+                    Some(100),
+                    RequestData::SignOut(SignOutRequest::default()),
+                ),
+                SIGNOUT,
+            ),
+            (
+                ccc_request(
+                    "ClientHello",
+                    None,
+                    None,
+                    RequestData::ClientHello {
+                        client_info: ClientInfo {
+                            client_type: "TRAC".to_owned(),
+                            client_version: 1,
+                            client_support_saml: true,
+                        },
+                    },
+                ),
+                HELLO,
+            ),
+            (
+                ccc_request(
+                    "CertEnrollmentRequest",
+                    None,
+                    Some(100),
+                    RequestData::CertEnrollment(CertEnrollmentRequest {
+                        regkey: "key".into(),
+                        password: "pw".into(),
+                        device_type: String::new(),
+                        device_id: String::new(),
+                        device_name: String::new(),
+                    }),
+                ),
+                ENROLL,
+            ),
+            (
+                ccc_request(
+                    "CertRenewalRequest",
+                    None,
+                    Some(100),
+                    RequestData::CertRenewal(CertRenewalRequest {
+                        binary: "0a0b".to_owned(),
+                        password: "pw".into(),
+                    }),
+                ),
+                RENEW,
+            ),
+            (
+                SExpression::from_named(&ClientHello {
+                    client_version: 1,
+                    protocol_version: 1,
+                    protocol_minor_version: Some(1),
+                    office_mode: OfficeMode {
+                        ipaddr: "0.0.0.0".to_owned(),
+                        keep_address: Some(false),
+                        dns_servers: None,
+                        dns_suffix: None,
+                    },
+                    optional: Some(OptionalRequest {
+                        client_type: "TRAC".to_owned(),
+                    }),
+                    cookie: "x1234".to_owned(),
+                })
+                .unwrap()
+                .to_string(),
+                SSL_HELLO,
+            ),
+            (
+                SExpression::from_named(&KeepaliveRequest { id: "0".to_owned() })
+                    .unwrap()
+                    .to_string(),
+                KEEPALIVE,
+            ),
+            (
+                SExpression::from_named(&DisconnectRequest {
+                    code: "28".to_owned(),
+                    message: Some("User has disconnected.".to_owned()),
+                })
+                .unwrap()
+                .to_string(),
+                DISCONNECT,
+            ),
+            (
+                SExpression::from_named(&DisconnectRequest {
+                    code: "28".to_owned(),
+                    message: None,
+                })
+                .unwrap()
+                .to_string(),
+                DISCONNECT_NO_MESSAGE,
+            ),
+            (
+                SExpression::from_value(&AuthenticationRealm {
+                    client_type: "TRAC".to_owned(),
+                    old_session_id: String::new(),
+                    protocol_version: 100,
+                    client_mode: "secure_remote".to_owned(),
+                    selected_realm_id: "vpn".to_owned(),
+                    secondary_realm_hash: Some("hash".to_owned()),
+                    client_logging_data: Some(logging_data()),
+                })
+                .unwrap()
+                .to_string(),
+                REALM,
+            ),
+        ];
+
+        for (encoded, expected) in cases {
+            assert_eq!(encoded, expected);
+        }
+    }
+
+    const AUTH: &str = "(CCCclientRequest\n\t:RequestData (\n\t\t:client_logging_data (\n\t\t\t:client_name (snx-rs)\n\t\t\t:device_id (\"dev id\")\n\t\t\t:mac_address (\"00:11:22:33:44:55,66:77:88:99:aa:bb\")\n\t\t\t:os_name (Windows)\n\t\t\t:physical_ip (192.168.1.2))\n\t\t:client_type (TRAC)\n\t\t:password (42362a3e663a372e5d)\n\t\t:selectedLoginOption (vpn_Username_Password)\n\t\t:username (3b213c58))\n\t:RequestHeader (\n\t\t:id (7)\n\t\t:type (UserPass)))";
+    const CHALLENGE: &str = "(CCCclientRequest\n\t:RequestData (\n\t\t:auth_session_id (abc)\n\t\t:client_type (TRAC)\n\t\t:user_input (7f737d777d1c))\n\t:RequestHeader (\n\t\t:id (7)\n\t\t:session_id (abc)\n\t\t:type (MultiChallange)))";
+    const SETTINGS: &str = "(CCCclientRequest\n\t:RequestData (ClientSettings\n\t\t:requested_policies_and_current_versions (\n\t\t\t:mep ()\n\t\t\t:range (\n)))\n\t:RequestHeader (\n\t\t:id (7)\n\t\t:protocol_version (100)\n\t\t:session_id (abc)\n\t\t:type (ClientSettings)))";
+    const SETTINGS_NO_MEP: &str = "(CCCclientRequest\n\t:RequestData (ClientSettings\n\t\t:requested_policies_and_current_versions (\n\t\t\t:range (\n\t\t\t\t: (\n\t\t\t\t\t:from (10.0.0.0)\n\t\t\t\t\t:to (10.255.255.255)))))\n\t:RequestHeader (\n\t\t:id (7)\n\t\t:protocol_version (100)\n\t\t:session_id (abc)\n\t\t:type (ClientSettings)))";
+    const SIGNOUT: &str = "(CCCclientRequest\n\t:RequestData ()\n\t:RequestHeader (\n\t\t:id (7)\n\t\t:protocol_version (100)\n\t\t:session_id (abc)\n\t\t:type (Signout)))";
+    const HELLO: &str = "(CCCclientRequest\n\t:RequestData (\n\t\t:client_info (\n\t\t\t:client_support_saml (true)\n\t\t\t:client_type (TRAC)\n\t\t\t:client_version (1)))\n\t:RequestHeader (\n\t\t:id (7)\n\t\t:type (ClientHello)))";
+    const ENROLL: &str = "(CCCclientRequest\n\t:RequestData (\n\t\t:device_id ()\n\t\t:device_name ()\n\t\t:device_type ()\n\t\t:password (385d)\n\t\t:regkey (3d2a46))\n\t:RequestHeader (\n\t\t:id (7)\n\t\t:protocol_version (100)\n\t\t:type (CertEnrollmentRequest)))";
+    const RENEW: &str = "(CCCclientRequest\n\t:RequestData (\n\t\t:binary (0a0b)\n\t\t:password (385d))\n\t:RequestHeader (\n\t\t:id (7)\n\t\t:protocol_version (100)\n\t\t:type (CertRenewalRequest)))";
+    const SSL_HELLO: &str = "(client_hello\n\t:OM (\n\t\t:ipaddr (0.0.0.0)\n\t\t:keep_address (false))\n\t:client_version (1)\n\t:cookie (x1234)\n\t:optional (\n\t\t:client_type (TRAC))\n\t:protocol_minor_version (1)\n\t:protocol_version (1))";
+    const KEEPALIVE: &str = "(keepalive\n\t:id (0))";
+    const DISCONNECT: &str = "(disconnect\n\t:code (28)\n\t:message (\"User has disconnected.\"))";
+    const DISCONNECT_NO_MESSAGE: &str = "(disconnect\n\t:code (28))";
+    const REALM: &str = "(\n\t:clientType (TRAC)\n\t:client_logging_data (\n\t\t:client_name (snx-rs)\n\t\t:device_id (\"dev id\")\n\t\t:mac_address (\"00:11:22:33:44:55,66:77:88:99:aa:bb\")\n\t\t:os_name (Windows)\n\t\t:physical_ip (192.168.1.2))\n\t:client_mode (secure_remote)\n\t:oldSessionId ()\n\t:protocolVersion (100)\n\t:secondary_realm_hash (hash)\n\t:selected_realm_id (vpn))";
 }

@@ -28,12 +28,14 @@ use crate::{
     model::{
         ConnectionInfo, TunnelSession,
         params::{TlsVersion, TransportType, TunnelParams, TunnelType},
-        proto::{ClientHelloData, HelloReply, HelloReplyData, LoginOption, OfficeMode, OptionalRequest},
+        proto::{
+            ClientHello, DisconnectRequest, HelloReply, KeepaliveRequest, LoginOption, OfficeMode, OptionalRequest,
+        },
     },
     platform::{
         DeviceConfig, NetworkInterface, Platform, PlatformAccess, ResolverConfig, RoutingConfig, RoutingConfigurator,
     },
-    sexpr::SExpression,
+    sexpr::NamedObject,
     tunnel::{
         GatewayConnector, TunnelCommand, TunnelEvent, VpnTunnel, device::TunDevice, ssl::keepalive::KeepaliveRunner,
     },
@@ -88,7 +90,7 @@ pub(crate) struct SslTunnel {
     keepalive_counter: Arc<AtomicI64>,
     tun_device: Option<TunDevice>,
     routing_configurator: Option<Box<dyn RoutingConfigurator + Send + Sync>>,
-    hello_reply: HelloReplyData,
+    hello_reply: HelloReply,
     terminate_sender: Option<Sender<()>>,
     gateway_connector: Arc<dyn GatewayConnector + Send + Sync>,
     gateway_address: Ipv4Addr,
@@ -148,15 +150,15 @@ impl SslTunnel {
             keepalive_counter: Arc::new(AtomicI64::default()),
             tun_device: None,
             routing_configurator: None,
-            hello_reply: HelloReplyData::default(),
+            hello_reply: HelloReply::default(),
             terminate_sender: None,
             gateway_connector,
             gateway_address,
         })
     }
 
-    fn new_hello_request(&self, keep_address: bool) -> ClientHelloData {
-        let data = ClientHelloData {
+    fn new_hello_request(&self, keep_address: bool) -> ClientHello {
+        let data = ClientHello {
             client_version: 2,
             protocol_version: 2,
             protocol_minor_version: None,
@@ -176,7 +178,7 @@ impl SslTunnel {
             data
         } else {
             // Use SLIM v1 for mobile access
-            ClientHelloData {
+            ClientHello {
                 client_version: 1,
                 protocol_version: 1,
                 protocol_minor_version: Some(1),
@@ -185,10 +187,10 @@ impl SslTunnel {
         }
     }
 
-    async fn client_hello(&mut self) -> anyhow::Result<HelloReplyData> {
+    async fn client_hello(&mut self) -> anyhow::Result<HelloReply> {
         let req = self.new_hello_request(false);
         trace!("Hello request: {:?}", req);
-        self.send(req).await?;
+        self.send(SlimPacketType::control(&req)?).await?;
 
         let receiver = self.receiver.as_mut().unwrap();
 
@@ -197,19 +199,19 @@ impl SslTunnel {
         let reply = match reply {
             SlimPacketType::Control(expr) => {
                 trace!("Hello reply: {:?}", expr);
-                if matches!(&expr, SExpression::Object(Some(name), _) if name == "disconnect") {
+                if expr.object_name() == Some(DisconnectRequest::NAME) {
                     anyhow::bail!(tr!("error-tunnel-disconnected", message = expr));
                 }
-                let hello_reply = expr.try_into::<HelloReply>()?;
-                self.ip_address.clone_from(&hello_reply.data.office_mode.ipaddr);
-                self.auth_timeout = Duration::from_secs(hello_reply.data.timeouts.authentication) - REAUTH_LEEWAY;
-                self.keepalive = Duration::from_secs(hello_reply.data.timeouts.keepalive);
+                let hello_reply = expr.into_named::<HelloReply>()?;
+                self.ip_address.clone_from(&hello_reply.office_mode.ipaddr);
+                self.auth_timeout = Duration::from_secs(hello_reply.timeouts.authentication) - REAUTH_LEEWAY;
+                self.keepalive = Duration::from_secs(hello_reply.timeouts.keepalive);
                 hello_reply
             }
             _ => anyhow::bail!(tr!("error-unexpected-reply")),
         };
 
-        Ok(reply.data)
+        Ok(reply)
     }
 
     async fn send<P>(&mut self, packet: P) -> anyhow::Result<()>
@@ -400,7 +402,7 @@ impl VpnTunnel for SslTunnel {
         let fut = async move {
             while let Some(item) = snx_receiver.next().await {
                 match item {
-                    SlimPacketType::Control(SExpression::Object(Some(name), _)) if name == "keepalive" => {
+                    SlimPacketType::Control(sexpr) if sexpr.object_name() == Some(KeepaliveRequest::NAME) => {
                         keepalive_counter.store(0, Ordering::SeqCst);
                     }
                     SlimPacketType::Control(sexpr) => {

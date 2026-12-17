@@ -10,9 +10,9 @@ use futures::{SinkExt, channel::oneshot};
 use tracing::{trace, warn};
 
 use crate::{
-    model::proto::KeepaliveRequestData,
+    model::proto::KeepaliveRequest,
     platform::{NetworkInterface, Platform, PlatformAccess},
-    tunnel::ssl::PacketSender,
+    tunnel::ssl::{PacketSender, SlimPacketType},
 };
 
 const KEEPALIVE_MAX_RETRIES: i64 = 3;
@@ -49,12 +49,20 @@ impl KeepaliveRunner {
                         break;
                     }
 
-                    let req = KeepaliveRequestData { id: "0".to_string() };
+                    let req = KeepaliveRequest { id: "0".to_string() };
                     trace!("Keepalive request: {:?}", req);
+
+                    let packet = match SlimPacketType::control(&req) {
+                        Ok(packet) => packet,
+                        Err(e) => {
+                            warn!("Cannot encode keepalive packet: {e}");
+                            break;
+                        }
+                    };
 
                     keepalive_counter.fetch_add(1, Ordering::SeqCst);
 
-                    match tokio::time::timeout(SEND_TIMEOUT, sender.send(req.into())).await {
+                    match tokio::time::timeout(SEND_TIMEOUT, sender.send(packet)).await {
                         Ok(Ok(())) => {}
                         _ => {
                             warn!("Cannot send keepalive packet, exiting");
