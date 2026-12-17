@@ -6,7 +6,7 @@ use serde::{
     ser::{self, Error as _},
 };
 
-use super::{NAMED_MARKER, RAW_MARKER, SExpression};
+use super::{NAMED_MARKER, SExpression};
 
 pub(super) fn to_sexpr<T: Serialize + ?Sized>(value: &T) -> Result<SExpression, Error> {
     value.serialize(Serializer)
@@ -129,10 +129,6 @@ impl ser::Serializer for Serializer {
                     _ => Err(Error::custom("a named S-expression object must be a struct")),
                 },
                 _ => Err(Error::custom("invalid named S-expression object")),
-            },
-            RAW_MARKER => match expr {
-                SExpression::Value(text) => text.parse().map_err(Error::custom),
-                other => Ok(other),
             },
             _ => Ok(expr),
         }

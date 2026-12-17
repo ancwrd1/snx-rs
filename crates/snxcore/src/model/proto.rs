@@ -209,7 +209,7 @@ pub enum RequestData {
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ResponseHeader {
-    pub id: Option<u32>,
+    pub id: Option<String>,
     #[serde(rename = "type")]
     pub response_type: String,
     pub session_id: SessionId,
@@ -232,7 +232,25 @@ pub struct AuthResponse {
     pub username: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+impl AuthResponse {
+    /// The server's failure message, prefixed with whichever of the error code and id it sent.
+    pub fn error_text(&self) -> Option<String> {
+        let message = self.error_message.as_ref()?;
+        let code = self
+            .error_code
+            .map(|code| code.to_string())
+            .into_iter()
+            .chain(self.error_id.as_ref().map(|id| id.0.clone()))
+            .join(" ");
+        Some(if code.is_empty() {
+            message.0.clone()
+        } else {
+            format!("[{code}] {}", message.0)
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ClientSettingsResponse {
     pub gw_internal_ip: Ipv4Addr,
     pub updated_policies: UpdatedPolicies,
@@ -259,7 +277,7 @@ pub struct CertificateResponse {
     pub binary: Option<String>,
 }
 
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, PartialEq, Deserialize)]
 pub struct UpdatedPolicies {
     pub range: Range,
     pub mep: Option<SExpression>,
@@ -647,6 +665,61 @@ mod tests {
             client_settings(":mep (:settings (:gateways_summary (:0 (:ext_interfaces ()))))").internal_gateway_ip(),
             None
         );
+    }
+
+    #[test]
+    fn internal_gateway_ip_with_quotes_in_the_policy() {
+        let settings = client_settings(
+            r#":mep (:settings (:gateways_summary (
+                :0 (:gateway_name (gw-a) :comments (CN="gw-a") :ext_interfaces (: (192.0.2.1 :netmask (255.255.255.248))))
+            )))"#,
+        );
+
+        assert_eq!(settings.internal_gateway_ip(), Some(Ipv4Addr::new(192, 0, 2, 1)));
+    }
+
+    #[test]
+    fn auth_error_text() {
+        let response = |message: Option<&str>, id: Option<&str>, code: Option<u32>| AuthResponse {
+            error_message: message.map(Into::into),
+            error_id: id.map(Into::into),
+            error_code: code,
+            ..Default::default()
+        };
+
+        assert_eq!(
+            response(Some("Access denied"), Some("CPSC"), Some(101))
+                .error_text()
+                .as_deref(),
+            Some("[101 CPSC] Access denied")
+        );
+        assert_eq!(
+            response(Some("Access denied"), None, Some(101)).error_text().as_deref(),
+            Some("[101] Access denied")
+        );
+        assert_eq!(
+            response(Some("Access denied"), None, None).error_text().as_deref(),
+            Some("Access denied")
+        );
+        assert_eq!(response(None, Some("CPSC"), Some(101)).error_text(), None);
+    }
+
+    #[test]
+    fn auth_error_text_from_a_reply_with_an_empty_error_id() {
+        let text = format!(
+            "(CCCserverResponse :ResponseHeader (:id (2) :type (UserPass) :session_id () :return_code (600)) \
+             :ResponseData (:authn_status (done) :is_authenticated (false) :error_message ({}) :error_id () :error_code (101)))",
+            crate::util::snx_obfuscate(b"Access denied")
+        );
+        let auth = text
+            .parse::<SExpression>()
+            .unwrap()
+            .into_named::<CccServerResponse<AuthResponse>>()
+            .unwrap()
+            .into_data()
+            .unwrap();
+
+        assert_eq!(auth.error_text().as_deref(), Some("[101] Access denied"));
     }
 
     #[test]

@@ -3,7 +3,8 @@ use std::{collections::BTreeMap, iter};
 use num_traits::Num;
 use serde::{
     de::{
-        DeserializeOwned, Error as _, IntoDeserializer, Unexpected, Visitor,
+        DeserializeOwned, DeserializeSeed, EnumAccess, Error as _, IntoDeserializer, Unexpected, VariantAccess,
+        Visitor,
         value::{Error, MapDeserializer, SeqDeserializer},
     },
     forward_to_deserialize_any,
@@ -31,14 +32,6 @@ impl<'a> Node<'a> {
             Node::Expr(SExpression::Value(v)) => Some(v),
             Node::Name(v) => Some(v),
             _ => None,
-        }
-    }
-
-    fn to_expr(self) -> SExpression {
-        match self {
-            Node::Expr(expr) => expr.clone(),
-            Node::Fields(fields) => SExpression::Object(None, fields.clone()),
-            Node::Name(name) => SExpression::Value(name.to_owned()),
         }
     }
 
@@ -169,9 +162,9 @@ impl<'de> serde::Deserializer<'de> for Node<'_> {
                 seq.end()?;
                 Ok(value)
             }
-            RAW_MARKER => match self.to_expr() {
-                SExpression::Null => visitor.visit_unit(),
-                expr => visitor.visit_string(expr.to_string()),
+            RAW_MARKER => match self {
+                Node::Expr(SExpression::Object(Some(name), fields)) => visitor.visit_enum(NamedFields { name, fields }),
+                _ => self.deserialize_any(visitor),
             },
             _ => visitor.visit_newtype_struct(self),
         }
@@ -195,6 +188,41 @@ impl<'de> serde::Deserializer<'de> for Node<'_> {
 
     forward_to_deserialize_any! {
         char str string bytes byte_buf tuple tuple_struct identifier
+    }
+}
+
+/// Hands a named object to the `SExpression` visitor as an enum variant whose name is the object name.
+struct NamedFields<'a> {
+    name: &'a str,
+    fields: &'a BTreeMap<String, SExpression>,
+}
+
+impl<'de> EnumAccess<'de> for NamedFields<'_> {
+    type Error = Error;
+    type Variant = Self;
+
+    fn variant_seed<V: DeserializeSeed<'de>>(self, seed: V) -> Result<(V::Value, Self), Error> {
+        Ok((seed.deserialize(Node::Name(self.name))?, self))
+    }
+}
+
+impl<'de> VariantAccess<'de> for NamedFields<'_> {
+    type Error = Error;
+
+    fn unit_variant(self) -> Result<(), Error> {
+        Err(Error::invalid_type(Unexpected::Map, &"unit variant"))
+    }
+
+    fn newtype_variant_seed<T: DeserializeSeed<'de>>(self, seed: T) -> Result<T::Value, Error> {
+        seed.deserialize(Node::Fields(self.fields))
+    }
+
+    fn tuple_variant<V: Visitor<'de>>(self, _len: usize, visitor: V) -> Result<V::Value, Error> {
+        serde::Deserializer::deserialize_any(Node::Fields(self.fields), visitor)
+    }
+
+    fn struct_variant<V: Visitor<'de>>(self, _fields: &'static [&'static str], visitor: V) -> Result<V::Value, Error> {
+        serde::Deserializer::deserialize_map(Node::Fields(self.fields), visitor)
     }
 }
 

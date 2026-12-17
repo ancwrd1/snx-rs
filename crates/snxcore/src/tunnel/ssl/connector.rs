@@ -35,7 +35,7 @@ impl SslTunnelConnector {
     }
 
     async fn process_auth_response(&self, data: AuthResponse) -> anyhow::Result<Arc<TunnelSession>> {
-        let session_id = data.session_id.unwrap_or_default();
+        let session_id = data.session_id.clone().unwrap_or_default();
 
         match data.authn_status.as_str() {
             "continue" => {
@@ -62,13 +62,10 @@ impl SslTunnelConnector {
             }
         }
 
-        let active_key = match (data.is_authenticated, data.active_key) {
-            (Some(true), Some(ref key)) => key.clone(),
+        let active_key = match (data.is_authenticated, &data.active_key) {
+            (Some(true), Some(key)) => key.clone(),
             _ => {
-                let msg = match (data.error_message, data.error_id, data.error_code) {
-                    (Some(message), Some(id), Some(code)) => format!("[{} {}] {}", code, id.0, message.0),
-                    _ => tr!("error-auth-failed"),
-                };
+                let msg = data.error_text().unwrap_or_else(|| tr!("error-auth-failed"));
                 warn!("{}", msg);
                 anyhow::bail!(msg);
             }

@@ -6,8 +6,8 @@ use num_traits::Num;
 use pest::{Parser, iterators::Pairs};
 use pest_derive::Parser;
 use serde::{
-    Deserialize, Deserializer, Serialize, Serializer,
-    de::{DeserializeOwned, Error as _, Visitor},
+    Deserialize, Deserializer, Serialize,
+    de::{DeserializeOwned, EnumAccess, MapAccess, SeqAccess, VariantAccess, Visitor},
 };
 
 mod de;
@@ -17,7 +17,7 @@ mod ser;
 use named::NAMED_MARKER;
 pub use named::{Named, NamedObject};
 
-/// Lets an `SExpression` be a field of a deserialized type, received as its text and parsed back.
+/// Lets an `SExpression` be a field of a deserialized type. Object names reach the visitor as enum variant names.
 const RAW_MARKER: &str = "$snxcore::sexpr::SExpression";
 
 type RulePairs<'a> = Pairs<'a, Rule>;
@@ -150,15 +150,6 @@ impl SExpression {
     }
 }
 
-impl Serialize for SExpression {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match self {
-            SExpression::Null => serializer.serialize_unit(),
-            expr => serializer.serialize_newtype_struct(RAW_MARKER, &expr.to_string()),
-        }
-    }
-}
-
 impl<'de> Deserialize<'de> for SExpression {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         deserializer.deserialize_newtype_struct(RAW_MARKER, RawVisitor)
@@ -171,26 +162,36 @@ impl<'de> Visitor<'de> for RawVisitor {
     type Value = SExpression;
 
     fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        write!(formatter, "S-expression text")
+        write!(formatter, "an S-expression")
     }
 
     fn visit_unit<E: serde::de::Error>(self) -> Result<SExpression, E> {
         Ok(SExpression::Null)
     }
 
-    fn visit_none<E: serde::de::Error>(self) -> Result<SExpression, E> {
-        Ok(SExpression::Null)
-    }
-
     fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<SExpression, E> {
-        v.parse().map_err(E::custom)
+        Ok(SExpression::Value(v.to_owned()))
     }
 
-    fn visit_newtype_struct<D: Deserializer<'de>>(self, deserializer: D) -> Result<SExpression, D::Error> {
-        match Option::<String>::deserialize(deserializer)? {
-            Some(text) => text.parse().map_err(D::Error::custom),
-            None => Ok(SExpression::Null),
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<SExpression, A::Error> {
+        let mut items = Vec::new();
+        while let Some(item) = seq.next_element()? {
+            items.push(item);
         }
+        Ok(SExpression::Array(items))
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<SExpression, A::Error> {
+        let mut fields = BTreeMap::new();
+        while let Some((key, value)) = map.next_entry()? {
+            fields.insert(key, value);
+        }
+        Ok(SExpression::Object(None, fields))
+    }
+
+    fn visit_enum<A: EnumAccess<'de>>(self, data: A) -> Result<SExpression, A::Error> {
+        let (name, fields) = data.variant::<String>()?;
+        Ok(SExpression::Object(Some(name), fields.newtype_variant()?))
     }
 }
 
@@ -210,10 +211,16 @@ impl fmt::Display for SExpression {
 }
 
 fn maybe_quote(value: &str) -> Cow<'_, str> {
+    // Quoted values cannot contain double quotes; Check Point replaces them with single quotes.
+    let value = if value.contains('"') {
+        Cow::Owned(value.replace('"', "'"))
+    } else {
+        Cow::Borrowed(value)
+    };
     if value.contains(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '-' && c != '.') {
         Cow::Owned(format!("\"{value}\""))
     } else {
-        Cow::Borrowed(value)
+        value
     }
 }
 
@@ -485,6 +492,37 @@ mod tests {
     }
 
     #[test]
+    fn test_quoted_values_with_special_characters() {
+        let expr = r#"(:a ("x (y): z") :b ("it's"))"#.parse::<SExpression>().unwrap();
+        assert_eq!(expr.get("a"), Some(&SExpression::Value("x (y): z".to_owned())));
+        assert_eq!(expr.get("b"), Some(&SExpression::Value("it's".to_owned())));
+        assert_eq!(expr.to_string().parse::<SExpression>().unwrap(), expr);
+    }
+
+    #[test]
+    fn test_double_quotes_are_encoded_as_single_quotes() {
+        let expr = SExpression::Object(
+            Some(r#"say "hi""#.to_owned()),
+            BTreeMap::from([("a".to_owned(), SExpression::Value(r#"CN="gw", O=x"#.to_owned()))]),
+        );
+        let encoded = expr.to_string();
+        assert_eq!(encoded, "(\"say 'hi'\"\n\t:a (\"CN='gw', O=x\"))");
+
+        let decoded = encoded.parse::<SExpression>().unwrap();
+        assert_eq!(decoded.object_name(), Some("say 'hi'"));
+        assert_eq!(
+            decoded.get("say 'hi':a"),
+            Some(&SExpression::Value("CN='gw', O=x".to_owned()))
+        );
+
+        let unquoted = r#"(:a (abc"def))"#.parse::<SExpression>().unwrap();
+        assert_eq!(
+            unquoted.to_string().parse::<SExpression>().unwrap().get("a"),
+            Some(&SExpression::Value("abc'def".to_owned()))
+        );
+    }
+
+    #[test]
     fn test_unusual_idents() {
         let text = r#"("foo bar" :name ("BUILTIN\administrator"))"#;
         let sexpr = text.parse::<SExpression>().unwrap();
@@ -574,7 +612,7 @@ mod tests {
             .unwrap()
             .into_named::<CccServerResponse<AuthResponse>>()
             .unwrap();
-        assert_eq!(response.header.id, Some(3));
+        assert_eq!(response.header.id.as_deref(), Some("3"));
         assert_eq!(response.header.return_code, 600);
         assert_eq!(response.header.session_id.0, "abcdef");
     }
@@ -588,6 +626,14 @@ mod tests {
             .into_named::<CccServerResponse<AuthResponse>>()
             .unwrap();
         assert_eq!(response.header.id, None);
+
+        let text = text.replace(":id ()", ":id (-1)");
+        let response = text
+            .parse::<SExpression>()
+            .unwrap()
+            .into_named::<CccServerResponse<AuthResponse>>()
+            .unwrap();
+        assert_eq!(response.header.id.as_deref(), Some("-1"));
         let err = response.into_data().unwrap_err();
         assert!(err.to_string().contains("403"));
     }
@@ -695,6 +741,10 @@ mod tests {
     struct Outer {
         id: u32,
         inner: Named<Inner>,
+    }
+
+    #[derive(Deserialize, Debug)]
+    struct WithRaw {
         raw: Option<SExpression>,
     }
 
@@ -707,17 +757,12 @@ mod tests {
         let outer = Outer {
             id: 1,
             inner: Named(Inner { value: 2 }),
-            raw: Some("(192.0.2.1 :netmask (255.255.255.0))".parse().unwrap()),
         };
 
         let expr = SExpression::from_named(&outer).unwrap();
         assert_eq!(expr.object_name(), Some("outer"));
         assert_eq!(expr.get("outer:inner").unwrap().object_name(), Some("inner"));
-        assert_eq!(expr.get("outer:raw").unwrap().object_name(), Some("192.0.2.1"));
-        assert_eq!(
-            expr.to_string(),
-            "(outer\n\t:id (1)\n\t:inner (inner\n\t\t:value (2))\n\t:raw (192.0.2.1\n\t\t:netmask (255.255.255.0)))"
-        );
+        assert_eq!(expr.to_string(), "(outer\n\t:id (1)\n\t:inner (inner\n\t\t:value (2)))");
 
         let decoded = expr.to_string().parse::<SExpression>().unwrap();
         assert_eq!(decoded.into_named::<Outer>().unwrap(), outer);
@@ -764,22 +809,17 @@ mod tests {
 
     #[test]
     fn test_raw_field() {
-        let outer = "(outer :id (1) :inner (inner :value (2)) :raw (:a (: (x) : (y)) :b (name :c (3))))"
-            .parse::<SExpression>()
-            .unwrap()
-            .into_named::<Outer>()
-            .unwrap();
-        let raw = outer.raw.unwrap();
-        assert_eq!(raw.get("a:1"), Some(&SExpression::Value("y".to_owned())));
-        assert_eq!(raw.get("b").unwrap().object_name(), Some("name"));
-        assert_eq!(raw.get("b:name:c"), Some(&SExpression::Value("3".to_owned())));
+        let parse = |text: &str| text.parse::<SExpression>().unwrap();
 
-        let outer = "(outer :id (1) :inner (inner :value (2)) :raw ())"
-            .parse::<SExpression>()
-            .unwrap()
-            .into_named::<Outer>()
-            .unwrap();
-        assert_eq!(outer.raw, None);
+        let source =
+            parse(r#"(:raw (:a (: (x) : (y)) :b (name :c (3)) :d (abc"def) :e (192.0.2.1 :netmask (255.255.255.0))))"#);
+        let raw = source.clone().try_into::<WithRaw>().unwrap().raw.unwrap();
+        assert_eq!(Some(&raw), source.get("raw"));
+        assert_eq!(raw.get("d"), Some(&SExpression::Value(r#"abc"def"#.to_owned())));
+        assert_eq!(raw.get("e").unwrap().object_name(), Some("192.0.2.1"));
+
+        assert_eq!(parse("(:raw ())").try_into::<WithRaw>().unwrap().raw, None);
+        assert_eq!(parse("(:other (1))").try_into::<WithRaw>().unwrap().raw, None);
     }
 
     #[test]

@@ -11,5 +11,5 @@ char       = @{ !("(" | ")") ~ ANY }
 value      = { quoted_str | simple_val }
 simple_val = { char+ }
 quoted_str = ${ "\"" ~ schar* ~ "\"" }
-schar      = { !("\"") ~ ANY | "\\" ~ "\"" }
+schar      = { !"\"" ~ ANY }
 WHITESPACE = _{ " " | "\n" | "\r" | "\t" | "\x00" }
