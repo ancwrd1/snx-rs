@@ -195,7 +195,9 @@ impl fmt::Display for SExpression {
 }
 
 fn to_json_value(v: &str) -> Value {
-    if let Ok(i) = v.parse::<u32>() {
+    if let Ok(i) = v.parse::<u32>()
+        && i.to_string() == v
+    {
         Value::Number(i.into())
     } else if v.starts_with("0x") {
         if let Ok(h) = u32::from_str_radix(v.trim_start_matches("0x"), 16) {
@@ -301,7 +303,10 @@ fn parse_value(mut pairs: RulePairs) -> anyhow::Result<SExpression> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::proto::{CccClientRequest, CccClientRequestData, RequestData, RequestHeader, SignOutRequest};
+    use crate::model::proto::{
+        CccClientRequest, CccClientRequestData, CccServerResponse, RequestData, RequestHeader, ResponseData,
+        SignOutRequest,
+    };
 
     #[test]
     fn test_parse_client_hello() {
@@ -497,5 +502,75 @@ mod tests {
         let encoded = format!("{sexpr}");
         let decoded = encoded.parse::<SExpression>().unwrap();
         assert_eq!(decoded, sexpr);
+    }
+
+    fn parse_auth_response(username: &str, server_cn: &str) -> ResponseData {
+        let text = format!(
+            r#"(CCCserverResponse
+    :ResponseHeader (
+        :id (3)
+        :type (MultiChallange)
+        :session_id (abcdef)
+        :return_code (600)
+    )
+    :ResponseData (
+        :authn_status (done)
+        :is_authenticated (true)
+        :server_fingerprint ()
+        :server_cn ({server_cn})
+        :session_id (abcdef)
+        :active_key_timeout (28800)
+        :username ({username})
+    )
+)"#
+        );
+        let sexpr = text.parse::<SExpression>().unwrap();
+        let response: CccServerResponse = sexpr.try_into().unwrap();
+        response.data.data
+    }
+
+    #[test]
+    fn test_auth_response_numeric_strings() {
+        let ResponseData::Auth(auth) = parse_auth_response("1234567", "42") else {
+            panic!("Not an auth response");
+        };
+        assert_eq!(auth.username, Some("1234567".into()));
+        assert_eq!(auth.server_cn, Some("42".into()));
+        assert_eq!(auth.server_fingerprint, Some("".into()));
+    }
+
+    #[test]
+    fn test_auth_response_leading_zeros() {
+        let ResponseData::Auth(auth) = parse_auth_response("0012345", "0") else {
+            panic!("Not an auth response");
+        };
+        assert_eq!(auth.username, Some("0012345".into()));
+        assert_eq!(auth.server_cn, Some("0".into()));
+    }
+
+    #[test]
+    fn test_leading_zeros_value() {
+        assert_eq!(to_json_value("0012345"), Value::String("0012345".to_owned()));
+        assert_eq!(to_json_value("+5"), Value::String("+5".to_owned()));
+        assert_eq!(to_json_value("0"), Value::Number(0.into()));
+        assert_eq!(to_json_value("12345"), Value::Number(12345.into()));
+    }
+
+    #[test]
+    fn test_auth_response_alphanumeric_strings() {
+        let ResponseData::Auth(auth) = parse_auth_response("user1", "gw.example.com") else {
+            panic!("Not an auth response");
+        };
+        assert_eq!(auth.username, Some("user1".into()));
+        assert_eq!(auth.server_cn, Some("gw.example.com".into()));
+    }
+
+    #[test]
+    fn test_auth_response_boolean_string() {
+        let ResponseData::Auth(auth) = parse_auth_response("true", "false") else {
+            panic!("Not an auth response");
+        };
+        assert_eq!(auth.username, Some("true".into()));
+        assert_eq!(auth.server_cn, Some("false".into()));
     }
 }

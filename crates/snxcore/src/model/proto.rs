@@ -242,15 +242,15 @@ pub struct AuthResponse {
     pub authn_status: String,
     pub is_authenticated: Option<bool>,
     pub active_key: Option<ObfuscatedString>,
-    pub server_fingerprint: Option<String>,
-    pub server_cn: Option<String>,
+    pub server_fingerprint: Option<AnyString>,
+    pub server_cn: Option<AnyString>,
     pub session_id: Option<SessionId>,
     pub active_key_timeout: Option<u64>,
     pub error_message: Option<ObfuscatedString>,
     pub error_id: Option<ObfuscatedString>,
     pub error_code: Option<u32>,
     pub prompt: Option<ObfuscatedString>,
-    pub username: Option<String>,
+    pub username: Option<AnyString>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

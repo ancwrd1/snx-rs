@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - IPsec: release the TUN device and dedicated UDP socket when a tunnel stops, even if the gateway sends no more packets.
+- "Invalid authentication response" after a successful login when the user name is all digits (#294).
 
 ## [6.8.0] - 2026-12-16
 

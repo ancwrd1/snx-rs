@@ -224,6 +224,110 @@ impl fmt::Debug for SessionId {
     }
 }
 
+/// String which the S-expression conversion may have typed as a number or a boolean
+#[derive(Default, Clone, PartialEq, Eq)]
+pub struct AnyString(pub String);
+
+impl Serialize for AnyString {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        self.0.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for AnyString {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        deserializer.deserialize_any(AnyStringVisitor)
+    }
+}
+
+struct AnyStringVisitor;
+
+impl Visitor<'_> for AnyStringVisitor {
+    type Value = AnyString;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        write!(formatter, "string, number or boolean")
+    }
+
+    fn visit_bool<E>(self, v: bool) -> Result<Self::Value, E>
+    where
+        E: Error,
+    {
+        Ok(AnyString(v.to_string()))
+    }
+
+    fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E>
+    where
+        E: Error,
+    {
+        Ok(AnyString(v.to_string()))
+    }
+
+    fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E>
+    where
+        E: Error,
+    {
+        Ok(AnyString(v.to_string()))
+    }
+
+    fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E>
+    where
+        E: Error,
+    {
+        Ok(AnyString(v.to_string()))
+    }
+
+    fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
+    where
+        E: Error,
+    {
+        Ok(AnyString(v.to_owned()))
+    }
+
+    fn visit_string<E>(self, v: String) -> Result<Self::Value, E>
+    where
+        E: Error,
+    {
+        Ok(AnyString(v))
+    }
+}
+
+impl From<String> for AnyString {
+    fn from(value: String) -> Self {
+        Self(value)
+    }
+}
+
+impl From<AnyString> for String {
+    fn from(value: AnyString) -> Self {
+        value.0
+    }
+}
+
+impl<'a> From<&'a str> for AnyString {
+    fn from(value: &'a str) -> Self {
+        Self(value.to_owned())
+    }
+}
+
+impl fmt::Display for AnyString {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl fmt::Debug for AnyString {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:?}", self.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -289,5 +393,37 @@ mod tests {
 
         let none = serde_json::from_str::<Data>(r#"{"field":""}"#).unwrap();
         assert!(none.field.0.is_none());
+    }
+
+    #[test]
+    fn test_any_string() {
+        #[derive(Serialize, Deserialize, PartialEq, Debug)]
+        struct Data {
+            field: AnyString,
+        }
+
+        let data = Data {
+            field: AnyString("1234567".to_owned()),
+        };
+
+        let serialized = serde_json::to_string(&data).unwrap();
+        assert_eq!(serialized, r#"{"field":"1234567"}"#);
+
+        let deserialized = serde_json::from_str::<Data>(&serialized).unwrap();
+        assert_eq!(deserialized, data);
+
+        let deserialized = serde_json::from_str::<Data>(r#"{"field":1234567}"#).unwrap();
+        assert_eq!(deserialized, data);
+
+        let deserialized = serde_json::from_str::<Data>(r#"{"field":-12}"#).unwrap();
+        assert_eq!(deserialized.field.0, "-12");
+
+        let deserialized = serde_json::from_str::<Data>(r#"{"field":1.5}"#).unwrap();
+        assert_eq!(deserialized.field.0, "1.5");
+
+        let deserialized = serde_json::from_str::<Data>(r#"{"field":true}"#).unwrap();
+        assert_eq!(deserialized.field.0, "true");
+
+        assert!(serde_json::from_str::<Data>(r#"{"field":[1]}"#).is_err());
     }
 }
