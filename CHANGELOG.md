@@ -1383,6 +1383,7 @@ Initial release.
 - `search-domains` option for additional search domains.
 - systemd service for running the client as a daemon.
 
+[Unreleased]: https://github.com/ancwrd1/snx-rs/compare/v6.8.0...HEAD
 [6.8.0]: https://github.com/ancwrd1/snx-rs/compare/v6.7.2...v6.8.0
 [6.7.2]: https://github.com/ancwrd1/snx-rs/compare/v6.7.1...v6.7.2
 [6.7.1]: https://github.com/ancwrd1/snx-rs/compare/v6.7.0...v6.7.1
