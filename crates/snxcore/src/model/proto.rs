@@ -1,7 +1,7 @@
-use std::{collections::BTreeMap, net::Ipv4Addr};
+use std::{collections::BTreeMap, net::Ipv4Addr, str::FromStr};
 
 use itertools::Itertools;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use tracing::trace;
 
 use crate::{
@@ -602,6 +602,98 @@ pub struct AuthenticationRealm {
     pub client_logging_data: Option<ClientLoggingData>,
 }
 
+/// The gateway's account of an IPsec authentication step, sent along with the challenge prompt or the auth result.
+#[derive(Default, Debug, Clone, PartialEq, Deserialize)]
+pub struct MsgObj {
+    pub format: Option<String>,
+    #[serde(default)]
+    pub id: String,
+    pub def_msg: Option<String>,
+    #[serde(default, deserialize_with = "indexed")]
+    pub arguments: Vec<MsgArgument>,
+    pub authentication_state: Option<AuthenticationState>,
+}
+
+impl NamedObject for MsgObj {
+    const NAME: &'static str = "msg_obj";
+}
+
+impl FromStr for MsgObj {
+    type Err = anyhow::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        s.parse::<SExpression>()?.into_named()
+    }
+}
+
+impl MsgObj {
+    /// `VPN_CUMULATE_PROMPT` accumulates messages: with a new factor the first one reports the factor
+    /// already passed, so the current one is the last.
+    pub fn factor_message(&self) -> Option<&MsgObj> {
+        self.arguments.last()?.as_msg_obj()
+    }
+
+    pub fn authenticated_user(&self) -> Option<&str> {
+        self.arguments
+            .first()?
+            .as_msg_obj()?
+            .arguments
+            .first()?
+            .as_value()
+            .map(String::as_str)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, enum_as_inner::EnumAsInner)]
+#[serde(try_from = "RawMsgArgument")]
+pub enum MsgArgument {
+    MsgObj(MsgObj),
+    Value(String),
+}
+
+#[derive(Deserialize)]
+struct RawMsgArgument {
+    #[serde(rename = "type")]
+    arg_type: String,
+    val: SExpression,
+}
+
+impl TryFrom<RawMsgArgument> for MsgArgument {
+    type Error = anyhow::Error;
+
+    fn try_from(raw: RawMsgArgument) -> Result<Self, Self::Error> {
+        match (raw.arg_type.as_str(), raw.val) {
+            ("msg_obj", val) => Ok(Self::MsgObj(val.into_named()?)),
+            (_, SExpression::Value(value)) => Ok(Self::Value(value)),
+            (_, SExpression::Null) => Ok(Self::Value(String::new())),
+            (arg_type, _) => anyhow::bail!("Unexpected value for a msg_obj argument of type {arg_type}"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AuthenticationState {
+    Challenge,
+    NewFactor,
+    FailedAttempt,
+    #[serde(other)]
+    Other,
+}
+
+/// Arrays sent as objects with the indices for field names: `(:0 (...) :1 (...))`.
+fn indexed<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Ok(BTreeMap::<String, T>::deserialize(deserializer)?
+        .into_iter()
+        .sorted_by_key(|(index, _)| index.parse::<usize>().unwrap_or(usize::MAX))
+        .map(|(_, value)| value)
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -959,4 +1051,108 @@ mod tests {
     const DISCONNECT: &str = "(disconnect\n\t:code (28)\n\t:message (\"User has disconnected.\"))";
     const DISCONNECT_NO_MESSAGE: &str = "(disconnect\n\t:code (28))";
     const REALM: &str = "(\n\t:clientType (TRAC)\n\t:client_logging_data (\n\t\t:client_name (snx-rs)\n\t\t:device_id (\"dev id\")\n\t\t:mac_address (\"00:11:22:33:44:55,66:77:88:99:aa:bb\")\n\t\t:os_name (Windows)\n\t\t:physical_ip (192.168.1.2))\n\t:client_mode (secure_remote)\n\t:oldSessionId ()\n\t:protocolVersion (100)\n\t:secondary_realm_hash (hash)\n\t:selected_realm_id (vpn))";
+
+    fn msg_obj(name: &str) -> MsgObj {
+        std::fs::read_to_string(format!("tests/msg_obj/{name}.txt"))
+            .unwrap()
+            .parse()
+            .unwrap()
+    }
+
+    #[test]
+    fn msg_obj_password_challenge() {
+        let msg = msg_obj("challenge-password");
+        assert_eq!(msg.format.as_deref(), Some("1.0"));
+        assert_eq!(msg.id, "VPN_CUMULATE_PROMPT");
+        assert_eq!(msg.authentication_state, Some(AuthenticationState::Challenge));
+
+        let factor = msg.factor_message().unwrap();
+        assert_eq!(factor.id, "CPSC_INTERNAL_ENTER_PASSWORD");
+        assert_eq!(factor.def_msg.as_deref(), Some("password: "));
+        assert!(factor.arguments.is_empty());
+        assert_eq!(msg.authenticated_user(), None);
+    }
+
+    #[test]
+    fn msg_obj_saml_challenge() {
+        let msg = msg_obj("challenge-saml");
+        assert_eq!(msg.authentication_state, Some(AuthenticationState::Challenge));
+
+        let url = "https://vpn.example.com/saml-vpn/spPortal/ServiceProviderTabs?realm=vpn_Azure_Authentication&session=abcdef0123456789";
+        let factor = msg.factor_message().unwrap();
+        assert_eq!(factor.id, "CPSC_SP_URL");
+        assert_eq!(factor.def_msg.as_deref(), Some(url));
+        assert_eq!(factor.arguments, [MsgArgument::Value(url.to_owned())]);
+    }
+
+    #[test]
+    fn msg_obj_new_factor_challenge() {
+        let msg = msg_obj("challenge-dynamic-id");
+        assert_eq!(msg.authentication_state, Some(AuthenticationState::NewFactor));
+        assert_eq!(msg.arguments.len(), 2);
+
+        let factors = msg
+            .arguments
+            .iter()
+            .map(|arg| arg.as_msg_obj().unwrap().id.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(factors, ["CPSC_INTERNAL_USER_AUTHENTICATED", "CPSC_DID_OTP_REQUIRED"]);
+        assert_eq!(msg.authenticated_user(), Some("user@example.com"));
+
+        let factor = msg.factor_message().unwrap();
+        assert_eq!(factor.id, "CPSC_DID_OTP_REQUIRED");
+        assert_eq!(factor.def_msg.as_deref(), Some("DynamicID password "));
+    }
+
+    #[test]
+    fn msg_obj_success() {
+        let msg = msg_obj("success-password");
+        assert_eq!(msg.authentication_state, None);
+        assert_eq!(msg.factor_message().unwrap().id, "CPSC_DID_USER_AUTHENTICATED");
+        assert_eq!(msg.authenticated_user(), Some("user@example.com"));
+
+        let msg = msg_obj("success-saml");
+        assert_eq!(msg.factor_message().unwrap().id, "CPSC_SP_USER_AUTHENTICATED");
+        assert_eq!(msg.authenticated_user(), Some("User.Name@example.com"));
+    }
+
+    #[test]
+    fn msg_obj_failure() {
+        let msg = msg_obj("failure");
+        assert_eq!(msg.authentication_state, None);
+
+        let factor = msg.factor_message().unwrap();
+        assert_eq!(factor.id, "CPSC_RADIUS_ACCESS_DENIED");
+        assert_eq!(
+            factor.def_msg.as_deref(),
+            Some("Access denied - wrong user name or password \n")
+        );
+        assert_eq!(msg.authenticated_user(), None);
+    }
+
+    #[test]
+    fn msg_obj_arguments_are_ordered_by_index() {
+        let msg = (0..12).map(|i| format!(":{i} (:type (int) :val ({i}))")).join(" ");
+        let msg = format!("(msg_obj :id (X) :arguments ({msg}) :authentication_state (unknown))")
+            .parse::<MsgObj>()
+            .unwrap();
+
+        let values = msg
+            .arguments
+            .iter()
+            .map(|arg| arg.as_value().unwrap().as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(values, (0..12).map(|i| i.to_string()).collect::<Vec<_>>());
+        assert_eq!(msg.authentication_state, Some(AuthenticationState::Other));
+    }
+
+    #[test]
+    fn msg_obj_requires_its_name() {
+        assert!("(other :id (X))".parse::<MsgObj>().is_err());
+        assert!(
+            "(msg_obj :id (X) :arguments (:0 (:type (msg_obj) :val (other :id (Y)))))"
+                .parse::<MsgObj>()
+                .is_err()
+        );
+    }
 }

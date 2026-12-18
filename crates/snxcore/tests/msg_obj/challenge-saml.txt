@@ -1,0 +1,23 @@
+(msg_obj
+	:format (1.0)
+	:id (VPN_CUMULATE_PROMPT)
+	:def_msg ("https://vpn.example.com/saml-vpn/spPortal/ServiceProviderTabs?realm=vpn_Azure_Authentication&session=abcdef0123456789")
+	:arguments (
+		:0 (
+			:type (msg_obj)
+			:val (msg_obj
+				:format (1.0)
+				:id (CPSC_SP_URL)
+				:def_msg ("https://vpn.example.com/saml-vpn/spPortal/ServiceProviderTabs?realm=vpn_Azure_Authentication&session=abcdef0123456789")
+				:arguments (
+					:0 (
+						:type (string)
+						:val ("https://vpn.example.com/saml-vpn/spPortal/ServiceProviderTabs?realm=vpn_Azure_Authentication&session=abcdef0123456789")
+					)
+				)
+			)
+			:def_text ("https://vpn.example.com/saml-vpn/spPortal/ServiceProviderTabs?realm=vpn_Azure_Authentication&session=abcdef0123456789")
+		)
+	)
+	:authentication_state (challenge)
+)

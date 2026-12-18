@@ -1,0 +1,25 @@
+(msg_obj
+	:format (1.0)
+	:id (VPN_CUMULATE_PROMPT)
+	:def_msg ("User User.Name@example.com authenticated by Identity Provider authentication
+")
+	:arguments (
+		:0 (
+			:type (msg_obj)
+			:val (msg_obj
+				:format (1.0)
+				:id (CPSC_SP_USER_AUTHENTICATED)
+				:def_msg ("User User.Name@example.com authenticated by Identity Provider authentication
+")
+				:arguments (
+					:0 (
+						:type (string)
+						:val (User.Name@example.com)
+					)
+				)
+			)
+			:def_text ("User User.Name@example.com authenticated by Identity Provider authentication
+")
+		)
+	)
+)

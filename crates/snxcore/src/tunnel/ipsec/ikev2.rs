@@ -27,11 +27,10 @@ use crate::{
     model::{
         AuthenticatedSession, IPsecSession, MfaChallenge, MfaType, SessionState, TunnelSession,
         params::{IkeVersion, TransportType, TunnelParams},
-        proto::GatewayInformation,
+        proto::{GatewayInformation, MsgObj},
         wrappers::SessionId,
     },
     platform::{NetworkInterface, Platform, PlatformAccess},
-    sexpr::SExpression,
     tunnel::{
         GatewayConnector, TunnelCommand, TunnelConnector, TunnelEvent, VpnTunnel,
         ipsec::{
@@ -288,7 +287,7 @@ impl Ikev2TunnelConnector {
         let challenge = match parts.get(1).filter(|msg_obj| !msg_obj.is_empty()) {
             Some(msg_obj) => {
                 trace!("msg_obj: {}", msg_obj);
-                auth::challenge_from_msg_obj(&msg_obj.parse::<SExpression>()?)?
+                auth::challenge_from_msg_obj(&msg_obj.parse::<MsgObj>()?)?
             }
             None if text.starts_with("https://") => MfaChallenge {
                 mfa_type: MfaType::IdentityProvider,
@@ -310,18 +309,12 @@ impl Ikev2TunnelConnector {
     }
 
     fn finish_auth(&mut self, result: AuthResult) -> anyhow::Result<Arc<TunnelSession>> {
-        let message = result
+        let username = result
             .auth_log
             .and_then(|m| String::from_utf8_lossy(&m).split_once('\0').map(|(_, m)| m.to_owned()))
-            .and_then(|m| m.parse::<SExpression>().ok());
-
-        let username = if let Some(message) = message {
-            message
-                .get_value::<String>("msg_obj:arguments:0:val:msg_obj:arguments:0:val")
-                .unwrap_or_else(|| self.params.user_name.clone())
-        } else {
-            self.params.user_name.clone()
-        };
+            .and_then(|m| m.parse::<MsgObj>().ok())
+            .and_then(|msg| msg.authenticated_user().map(ToOwned::to_owned))
+            .unwrap_or_else(|| self.params.user_name.clone());
         debug!("Authenticated username: {}", username);
 
         let office_mode = result.office_mode;

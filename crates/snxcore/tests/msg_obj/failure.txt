@@ -1,0 +1,20 @@
+(msg_obj
+	:format (1.0)
+	:id (VPN_CUMULATE_PROMPT)
+	:def_msg ("Access denied - wrong user name or password 
+")
+	:arguments (
+		:0 (
+			:type (msg_obj)
+			:val (msg_obj
+				:format (1.0)
+				:id (CPSC_RADIUS_ACCESS_DENIED)
+				:def_msg ("Access denied - wrong user name or password 
+")
+				:arguments ()
+			)
+			:def_text ("Access denied - wrong user name or password 
+")
+		)
+	)
+)

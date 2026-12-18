@@ -30,11 +30,10 @@ use crate::{
     model::{
         AuthenticatedSession, IPsecSession, MfaChallenge, MfaType, SessionState, TunnelSession,
         params::{IkeVersion, TransportType, TunnelParams},
-        proto::GatewayInformation,
+        proto::{GatewayInformation, MsgObj},
         wrappers::SessionId,
     },
     platform::{NetworkInterface, Platform, PlatformAccess},
-    sexpr::SExpression,
     tunnel::{
         GatewayConnector, TunnelCommand, TunnelConnector, TunnelEvent, VpnTunnel,
         ipsec::{
@@ -211,7 +210,7 @@ impl Ikev1TunnelConnector {
         debug!("Challenge msg: {}", parts[0]);
         trace!("msg_obj: {}", parts[1]);
 
-        let challenge = auth::challenge_from_msg_obj(&parts[1].parse::<SExpression>()?)?;
+        let challenge = auth::challenge_from_msg_obj(&parts[1].parse::<MsgObj>()?)?;
 
         Ok(Arc::new(TunnelSession {
             session_id: self.ccc_session.clone(),
@@ -326,17 +325,11 @@ impl Ikev1TunnelConnector {
                     .send_ack_response(id_reply.identifier, self.last_message_id)
                     .await?;
 
-                let message = get_long_attribute(&id_reply, ConfigAttributeType::Message)
+                let username = get_long_attribute(&id_reply, ConfigAttributeType::Message)
                     .and_then(|m| String::from_utf8_lossy(&m).split_once('\0').map(|(_, m)| m.to_owned()))
-                    .and_then(|m| m.parse::<SExpression>().ok());
-
-                let username = if let Some(message) = message {
-                    message
-                        .get_value::<String>("msg_obj:arguments:0:val:msg_obj:arguments:0:val")
-                        .unwrap_or_else(|| self.params.user_name.clone())
-                } else {
-                    self.params.user_name.clone()
-                };
+                    .and_then(|m| m.parse::<MsgObj>().ok())
+                    .and_then(|msg| msg.authenticated_user().map(ToOwned::to_owned))
+                    .unwrap_or_else(|| self.params.user_name.clone());
                 debug!("Authenticated username: {}", username);
 
                 self.do_session_exchange(username).await

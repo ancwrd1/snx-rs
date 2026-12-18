@@ -1,0 +1,36 @@
+(msg_obj
+	:format (1.0)
+	:id (VPN_CUMULATE_PROMPT)
+	:def_msg ("User user@example.com authenticated by FireWall-1 authentication
+DynamicID password ")
+	:arguments (
+		:0 (
+			:type (msg_obj)
+			:val (msg_obj
+				:format (1.0)
+				:id (CPSC_INTERNAL_USER_AUTHENTICATED)
+				:def_msg ("User user@example.com authenticated by FireWall-1 authentication
+")
+				:arguments (
+					:0 (
+						:type (string)
+						:val (user@example.com)
+					)
+				)
+			)
+			:def_text ("User user@example.com authenticated by FireWall-1 authentication
+")
+		)
+		:1 (
+			:type (msg_obj)
+			:val (msg_obj
+				:format (1.0)
+				:id (CPSC_DID_OTP_REQUIRED)
+				:def_msg ("DynamicID password ")
+				:arguments ()
+			)
+			:def_text ("DynamicID password ")
+		)
+	)
+	:authentication_state (new_factor)
+)

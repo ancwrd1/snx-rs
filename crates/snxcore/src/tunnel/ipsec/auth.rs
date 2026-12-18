@@ -20,7 +20,7 @@ use crate::{
     model::{
         MfaChallenge, MfaType,
         params::{CertType, IkeCertValidation, TunnelParams},
-        proto::{AuthenticationRealm, ClientLoggingData, GatewayInformation},
+        proto::{AuthenticationRealm, AuthenticationState, ClientLoggingData, GatewayInformation, MsgObj},
     },
     platform::{Platform, PlatformAccess},
     sexpr::SExpression,
@@ -201,31 +201,24 @@ pub(crate) fn auth_blob(
 /// The `msg_obj` S-expression that trails the challenge prompt, in both the
 /// IKEv1 challenge attribute and the IKEv2 EAP request, and names the factor
 /// the gateway is asking for.
-pub(crate) fn challenge_from_msg_obj(msg_obj: &SExpression) -> anyhow::Result<MfaChallenge> {
-    let state = msg_obj
-        .get_value::<String>("msg_obj:authentication_state")
-        .unwrap_or_else(|| "challenge".to_owned());
-
-    if state != "challenge" && state != "new_factor" && state != "failed_attempt" {
+pub(crate) fn challenge_from_msg_obj(msg_obj: &MsgObj) -> anyhow::Result<MfaChallenge> {
+    if msg_obj
+        .authentication_state
+        .is_some_and(|state| state == AuthenticationState::Other)
+    {
         anyhow::bail!(tr!("error-not-challenge-state"));
     }
 
-    let inner = msg_obj
-        .get("msg_obj:arguments:0:val")
-        .context("Invalid challenge reply!")?;
+    let factor = msg_obj.factor_message().context("Invalid challenge reply!")?;
 
-    let id = inner.get_value::<String>("msg_obj:id").unwrap_or_else(String::new);
+    debug!("Challenge ID: {}", factor.id);
 
-    debug!("Challenge ID: {}", id);
-
-    let prompt = inner
-        .get_value::<String>("msg_obj:def_msg")
-        .context("No challenge prompt!")?;
+    let prompt = factor.def_msg.clone().context("No challenge prompt!")?;
 
     debug!("Challenge prompt: {}", prompt);
 
     Ok(MfaChallenge {
-        mfa_type: MfaType::from_id(&id),
+        mfa_type: MfaType::from_id(&factor.id),
         prompt,
         user_name_required: false,
     })
@@ -272,5 +265,28 @@ mod tests {
         assert_eq!(der_certificates(&first.to_der().unwrap()).unwrap(), vec![der(&first)]);
 
         assert!(der_certificates(b"not a certificate").is_err());
+    }
+
+    fn challenge(name: &str) -> MfaChallenge {
+        let msg_obj = std::fs::read_to_string(format!("tests/msg_obj/{name}.txt"))
+            .unwrap()
+            .parse::<MsgObj>()
+            .unwrap();
+        challenge_from_msg_obj(&msg_obj).unwrap()
+    }
+
+    #[test]
+    fn test_challenge_prompts_for_the_current_factor() {
+        let password = challenge("challenge-password");
+        assert_eq!(password.mfa_type, MfaType::PasswordInput);
+        assert_eq!(password.prompt, "password: ");
+
+        let otp = challenge("challenge-dynamic-id");
+        assert_eq!(otp.mfa_type, MfaType::PasswordInput);
+        assert_eq!(otp.prompt, "DynamicID password ");
+
+        let saml = challenge("challenge-saml");
+        assert_eq!(saml.mfa_type, MfaType::IdentityProvider);
+        assert!(saml.prompt.starts_with("https://vpn.example.com/"));
     }
 }
