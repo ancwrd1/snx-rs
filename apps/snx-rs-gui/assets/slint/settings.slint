@@ -757,12 +757,12 @@ export component SettingsWindow inherits Window {
                                         }
                                         border-radius: 6px;
                                         background: root.profile-index == i
-                                            ? Palette.accent-background.transparentize(0.8)
+                                            ? Palette.selection-background.transparentize(0.55)
                                             : row-ta.has-hover || drag-ta.pressed
-                                                ? Palette.accent-background.transparentize(0.92)
+                                                ? Palette.selection-background.transparentize(0.85)
                                                 : transparent;
-                                        border-width: row-fs.has-focus ? 2px : 0px;
-                                        border-color: Palette.accent-background;
+                                        border-width: row-fs.has-focus ? 2px : root.profile-index == i ? 1px : 0px;
+                                        border-color: Palette.selection-background;
                                         drop-shadow-blur: drag-ta.pressed ? 12px : 0;
                                         drop-shadow-color: #00000066;
                                         drop-shadow-offset-y: drag-ta.pressed ? 2px : 0;
@@ -808,15 +808,6 @@ export component SettingsWindow inherits Window {
                                             }
                                         }
 
-                                        Rectangle {
-                                            x: 0;
-                                            y: (parent.height - self.height) / 2;
-                                            width: 3px;
-                                            height: parent.height - 12px;
-                                            border-radius: 1.5px;
-                                            background: root.profile-index == i ? Palette.accent-background : transparent;
-                                        }
-
                                         row-ta := TouchArea {
                                             clicked => { root.profile-index = i; }
                                             double-clicked => {
@@ -844,7 +835,6 @@ export component SettingsWindow inherits Window {
                                                 horizontal-stretch: 1;
                                                 overflow: elide;
                                                 color: Palette.foreground;
-                                                font-weight: root.profile-index == i ? 600 : 400;
                                             }
 
                                             VerticalLayout {

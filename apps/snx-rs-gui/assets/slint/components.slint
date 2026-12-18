@@ -414,10 +414,10 @@ export component NavItem inherits Rectangle {
 
     height: 34px;
     border-radius: 6px;
-    border-width: fs.has-focus ? 2px : 0px;
-    border-color: Palette.accent-background;
-    background: root.selected ? Palette.accent-background.transparentize(0.8)
-              : ta.has-hover && root.enabled ? Palette.accent-background.transparentize(0.92)
+    border-width: fs.has-focus ? 2px : root.selected ? 1px : 0px;
+    border-color: Palette.selection-background;
+    background: root.selected ? Palette.selection-background.transparentize(0.55)
+              : ta.has-hover && root.enabled ? Palette.selection-background.transparentize(0.85)
               : transparent;
 
     fs := FocusScope {
@@ -445,15 +445,6 @@ export component NavItem inherits Rectangle {
         clicked => { root.clicked(); }
     }
 
-    Rectangle {
-        x: 0;
-        y: (parent.height - self.height) / 2;
-        width: 3px;
-        height: parent.height - 12px;
-        border-radius: 1.5px;
-        background: root.selected ? Palette.accent-background : transparent;
-    }
-
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 8px;
@@ -479,7 +470,6 @@ export component NavItem inherits Rectangle {
             horizontal-stretch: 1;
             overflow: elide;
             color: root.tint;
-            font-weight: root.selected ? 600 : 400;
         }
     }
 }
