@@ -755,16 +755,14 @@ export component SettingsWindow inherits Window {
                                             duration: drag-ta.pressed ? 0ms : 140ms;
                                             easing: ease-out;
                                         }
-                                        border-radius: 4px;
+                                        border-radius: 6px;
                                         background: root.profile-index == i
-                                            ? Palette.accent-background
+                                            ? Palette.accent-background.transparentize(0.8)
                                             : row-ta.has-hover || drag-ta.pressed
-                                                ? Palette.control-background.darker(0.1)
+                                                ? Palette.accent-background.transparentize(0.92)
                                                 : transparent;
                                         border-width: row-fs.has-focus ? 2px : 0px;
-                                        border-color: root.profile-index == i
-                                            ? Palette.accent-foreground
-                                            : Palette.accent-background;
+                                        border-color: Palette.accent-background;
                                         drop-shadow-blur: drag-ta.pressed ? 12px : 0;
                                         drop-shadow-color: #00000066;
                                         drop-shadow-offset-y: drag-ta.pressed ? 2px : 0;
@@ -810,6 +808,15 @@ export component SettingsWindow inherits Window {
                                             }
                                         }
 
+                                        Rectangle {
+                                            x: 0;
+                                            y: (parent.height - self.height) / 2;
+                                            width: 3px;
+                                            height: parent.height - 12px;
+                                            border-radius: 1.5px;
+                                            background: root.profile-index == i ? Palette.accent-background : transparent;
+                                        }
+
                                         row-ta := TouchArea {
                                             clicked => { root.profile-index = i; }
                                             double-clicked => {
@@ -819,7 +826,7 @@ export component SettingsWindow inherits Window {
                                         }
 
                                         HorizontalLayout {
-                                            padding-left: 2px;
+                                            padding-left: 6px;
                                             padding-right: 4px;
                                             spacing: 2px;
 
@@ -827,9 +834,7 @@ export component SettingsWindow inherits Window {
                                                 width: 18px;
 
                                                 DragHandleIcon {
-                                                    tint: root.profile-index == i
-                                                        ? Palette.accent-foreground
-                                                        : Palette.foreground.transparentize(0.4);
+                                                    tint: Palette.foreground.transparentize(0.4);
                                                 }
                                             }
 
@@ -838,9 +843,8 @@ export component SettingsWindow inherits Window {
                                                 vertical-alignment: center;
                                                 horizontal-stretch: 1;
                                                 overflow: elide;
-                                                color: root.profile-index == i
-                                                    ? Palette.accent-foreground
-                                                    : Palette.foreground;
+                                                color: Palette.foreground;
+                                                font-weight: root.profile-index == i ? 600 : 400;
                                             }
 
                                             VerticalLayout {
@@ -850,11 +854,7 @@ export component SettingsWindow inherits Window {
                                                         root.profile-index = i;
                                                         root.profile-rename-clicked();
                                                     }
-                                                    PencilIcon {
-                                                        tint: root.profile-index == i
-                                                            ? Palette.accent-foreground
-                                                            : Palette.foreground;
-                                                    }
+                                                    PencilIcon { }
                                                 }
                                             }
 
@@ -875,7 +875,7 @@ export component SettingsWindow inherits Window {
                                     // Drag tracker stays in the OUTER (unmoving) rect to avoid
                                     // feedback when content.y follows the cursor.
                                     drag-ta := TouchArea {
-                                        x: 2px;
+                                        x: 6px;
                                         y: 0;
                                         width: 20px;
                                         height: parent.height;
