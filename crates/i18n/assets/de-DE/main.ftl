@@ -67,16 +67,22 @@ label-use-internal-gateway-ip = Interne IP-Adresse des Gateways verwenden
 label-pin-required = PIN ist für die HSM-Geräteauthentifizierung erforderlich
 label-pin = PIN
 label-notification-level = Benachrichtigungsstufe
+label-profile = Profil
+label-server = Server
+label-credentials = Anmeldedaten
+label-enter-server-address = Geben Sie die Serveradresse ein, um die Anmeldeoptionen abzurufen
+label-fetching-login-options = Anmeldeoptionen werden vom Server abgerufen…
+label-fetch-login-options = Drücken Sie die Eingabetaste oder klicken Sie auf die Aktualisieren-Schaltfläche, um die Anmeldeoptionen abzurufen
+label-refresh-login-options = Anmeldeoptionen vom Server abrufen
 
 # Tabs and expanders
-tab-general = Allgemein
+tab-connection = Verbindung
 tab-advanced = Erweitert
+tab-application = Anwendung
 expand-dns = DNS
 expand-routing = Routing
 expand-certificates = Zertifikate
 expand-ipsec = IPsec
-expand-misc = Weitere Einstellungen
-expand-ui = Benutzeroberfläche
 
 # Error messages
 error-no-server-name = Keine Serveradresse angegeben

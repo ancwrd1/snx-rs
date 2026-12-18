@@ -67,16 +67,22 @@ label-use-internal-gateway-ip = Intern IP-adres van de gateway gebruiken
 label-pin-required = PIN is vereist voor HSM-apparaatverificatie
 label-pin = PIN
 label-notification-level = Meldingsniveau
+label-profile = Profiel
+label-server = Server
+label-credentials = Inloggegevens
+label-enter-server-address = Voer het serveradres in om de aanmeldopties op te halen
+label-fetching-login-options = Aanmeldopties worden opgehaald van de server…
+label-fetch-login-options = Druk op Enter of klik op de vernieuwknop om de aanmeldopties op te halen
+label-refresh-login-options = Aanmeldopties ophalen van de server
 
 # Tabs and expanders
-tab-general = Algemeen
+tab-connection = Verbinding
 tab-advanced = Geavanceerd
+tab-application = Applicatie
 expand-dns = DNS
 expand-routing = Routering
 expand-certificates = Certificaten
 expand-ipsec = IPsec
-expand-misc = Overige instellingen
-expand-ui = Gebruikersinterface
 
 # Error messages
 error-no-server-name = Geen serveradres opgegeven

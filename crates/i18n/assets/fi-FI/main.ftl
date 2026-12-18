@@ -67,16 +67,22 @@ label-use-internal-gateway-ip = Käytä yhdyskäytävän sisäistä IP-osoitetta
 label-pin-required = HSM-laitteen todennukseen vaaditaan PIN-koodi
 label-pin = PIN-koodi
 label-notification-level = Ilmoitustaso
+label-profile = Profiili
+label-server = Palvelin
+label-credentials = Tunnistetiedot
+label-enter-server-address = Anna palvelimen osoite kirjautumisvaihtoehtojen hakemiseksi
+label-fetching-login-options = Haetaan kirjautumisvaihtoehtoja palvelimelta…
+label-fetch-login-options = Paina Enter tai napsauta päivityspainiketta hakeaksesi kirjautumisvaihtoehdot
+label-refresh-login-options = Hae kirjautumisvaihtoehdot palvelimelta
 
 # Tabs and expanders
-tab-general = Yleiset
+tab-connection = Yhteys
 tab-advanced = Lisäasetukset
+tab-application = Sovellus
 expand-dns = DNS
 expand-routing = Reititys
 expand-certificates = Varmenne
 expand-ipsec = IPsec
-expand-misc = Muut asetukset
-expand-ui = Käyttöliittymän asetukset
 
 # Error messages
 error-no-server-name = Palvelimen osoitetta ei ole määritetty

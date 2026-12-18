@@ -67,16 +67,22 @@ label-use-internal-gateway-ip = Použiť internú IP adresu brány
 label-pin-required = PIN je potrebný na overenie zariadenia HSM
 label-pin = PIN
 label-notification-level = Úroveň oznámení
+label-profile = Profil
+label-server = Server
+label-credentials = Prihlasovacie údaje
+label-enter-server-address = Zadajte adresu servera na načítanie možností prihlásenia
+label-fetching-login-options = Načítavanie možností prihlásenia zo servera…
+label-fetch-login-options = Stlačte Enter alebo kliknite na tlačidlo obnovenia na načítanie možností prihlásenia
+label-refresh-login-options = Načítať možnosti prihlásenia zo servera
 
 # Tabs and expanders
-tab-general = Všeobecné
+tab-connection = Pripojenie
 tab-advanced = Rozšírené
+tab-application = Aplikácia
 expand-dns = DNS
 expand-routing = Smerovanie
 expand-certificates = Certifikáty
 expand-ipsec = IPsec
-expand-misc = Ďalšie nastavenia
-expand-ui = Používateľské rozhranie
 
 # Error messages
 error-no-server-name = Nie je zadaná adresa servera

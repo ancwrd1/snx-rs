@@ -31,7 +31,7 @@ use uuid::Uuid;
 use crate::{
     platform::TrayCommand,
     tr,
-    ui::{SettingsWindow, WindowController, WindowScope, close_window},
+    ui::{SettingsPage, SettingsWindow, WindowController, WindowScope, close_window},
 };
 
 const GATEWAY_INFORMATION_CACHE_FILE: &str = "gateway_information_cache.db";
@@ -52,6 +52,7 @@ struct SettingsState {
     profile_ids: Vec<Uuid>,
     locales: Vec<LanguageIdentifier>,
     gateway_information: Option<GatewayInformation>,
+    fetch_generation: u64,
 }
 
 pub struct SettingsWindowController {
@@ -279,7 +280,6 @@ impl SettingsWindowController {
 
                 let Some(w) = weak.upgrade() else { return };
                 if let Some(params) = current_profile_params(&w.window, &state) {
-                    w.window.set_fetch_enabled(false);
                     fetch_server_info(&w.window, &state, &params, CacheType::Writethrough(cache_path));
                 }
             });
@@ -730,15 +730,24 @@ fn fetch_server_info(
     params: &TunnelParams,
     cache_type: CacheType,
 ) {
+    let generation = {
+        let mut s = state.borrow_mut();
+        s.fetch_generation += 1;
+        s.fetch_generation
+    };
+    window.set_fetched_server_name(window.get_server_name());
+
     if window.get_server_name().is_empty() {
         window.set_auth_types(ModelRc::new(VecModel::from(Vec::<SharedString>::new())));
         state.borrow_mut().auth_ids.clear();
         state.borrow_mut().auth_factors.clear();
         window.set_show_user_auth(false);
         window.set_show_cert_auth(false);
-        window.set_fetch_enabled(true);
+        window.set_fetching(false);
         return;
     }
+
+    window.set_fetching(true);
 
     let login_type = params.login_type.clone();
     let new_params = TunnelParams {
@@ -763,7 +772,12 @@ fn fetch_server_info(
         let recv = rx.recv().await;
 
         let Some(window) = weak.upgrade() else { return };
-        window.set_fetch_enabled(true);
+
+        // The address may have been edited or the profile switched while this request was in flight.
+        if state.borrow().fetch_generation != generation {
+            return;
+        }
+        window.set_fetching(false);
 
         let Ok(response) = recv else { return };
 
@@ -849,6 +863,7 @@ fn on_profile_new(
     refresh_default_profile_index(window, state);
     window.set_profile_index(new_index);
     load_profile_into_window(window, state);
+    window.set_current_page(SettingsPage::Connection);
 
     tokio::spawn(async move { sender.send(TrayCommand::Update(None)).await });
     super::update_windows();
@@ -947,20 +962,40 @@ fn on_profile_delete(window: &SettingsWindow, state: &Rc<RefCell<SettingsState>>
 }
 
 fn validate(window: &SettingsWindow) -> anyhow::Result<()> {
+    validate_page(window).map_err(|(page, e)| {
+        window.set_current_page(page);
+        e
+    })
+}
+
+fn on_page<T, E: Into<anyhow::Error>>(
+    page: SettingsPage,
+    result: Result<T, E>,
+) -> Result<T, (SettingsPage, anyhow::Error)> {
+    result.map_err(|e| (page, e.into()))
+}
+
+fn validate_page(window: &SettingsWindow) -> Result<(), (SettingsPage, anyhow::Error)> {
     if window.get_server_name().is_empty() {
-        anyhow::bail!(tr!("error-no-server-name"));
+        return Err((SettingsPage::Connection, anyhow::anyhow!(tr!("error-no-server-name"))));
     }
 
     let cert_path = window.get_cert_path();
     if !cert_path.is_empty() && !Path::new(cert_path.as_str()).exists() {
-        anyhow::bail!(tr!("error-file-not-exist", path = cert_path.to_string()));
+        return Err((
+            SettingsPage::Connection,
+            anyhow::anyhow!(tr!("error-file-not-exist", path = cert_path.to_string())),
+        ));
     }
 
     let cert_type: CertType = (window.get_cert_type_index() as u32).into();
     if cert_type == CertType::Pkcs11 {
         let cert_id = window.get_cert_id().to_string().replace(':', "");
         if !cert_id.is_empty() && hex::decode(&cert_id).is_err() {
-            anyhow::bail!(tr!("error-invalid-cert-id", id = cert_id));
+            return Err((
+                SettingsPage::Connection,
+                anyhow::anyhow!(tr!("error-invalid-cert-id", id = cert_id)),
+            ));
         }
     }
 
@@ -968,18 +1003,20 @@ fn validate(window: &SettingsWindow) -> anyhow::Result<()> {
     if !ca_cert.is_empty() {
         for c in ca_cert.split(',') {
             if !Path::new(c.trim()).exists() {
-                anyhow::bail!(tr!("error-ca-root-not-exist", path = c));
+                return Err((
+                    SettingsPage::Certificates,
+                    anyhow::anyhow!(tr!("error-ca-root-not-exist", path = c)),
+                ));
             }
         }
     }
 
-    window.get_ike_lifetime().parse::<u32>()?;
-    window.get_password_factor().parse::<usize>()?;
+    on_page(SettingsPage::Ipsec, window.get_ike_lifetime().parse::<u32>())?;
 
     for field in [window.get_dns_servers(), window.get_ignored_dns_servers()] {
         if !field.is_empty() {
             for r in field.split(',') {
-                r.parse::<Ipv4Addr>()?;
+                on_page(SettingsPage::Dns, r.parse::<Ipv4Addr>())?;
             }
         }
     }
@@ -987,17 +1024,18 @@ fn validate(window: &SettingsWindow) -> anyhow::Result<()> {
     for field in [window.get_add_routes(), window.get_ignored_routes()] {
         if !field.is_empty() {
             for r in field.split(',') {
-                parse_ipv4_or_subnet(r)?;
+                on_page(SettingsPage::Routing, parse_ipv4_or_subnet(r))?;
             }
         }
     }
 
     let ip_lease_time = window.get_ip_lease_time();
     if !ip_lease_time.trim().is_empty() {
-        ip_lease_time.parse::<u32>()?;
+        on_page(SettingsPage::Advanced, ip_lease_time.parse::<u32>())?;
     }
 
-    window.get_mtu().parse::<u16>()?;
+    on_page(SettingsPage::Advanced, window.get_mtu().parse::<u16>())?;
+    on_page(SettingsPage::Advanced, window.get_password_factor().parse::<usize>())?;
 
     Ok(())
 }

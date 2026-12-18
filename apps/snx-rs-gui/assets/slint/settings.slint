@@ -1,24 +1,39 @@
-import { Button, CheckBox, ComboBox, HorizontalBox, LineEdit, Palette,
-         ScrollView, Switch, TabWidget, VerticalBox, Palette } from "std-widgets.slint";
+import { Button, ComboBox, LineEdit, Palette, ScrollView, Switch } from "std-widgets.slint";
 import { Tr } from "tr.slint";
-import { IconButton, PlusIcon, PencilIcon, DeleteIcon, DragHandleIcon, RefreshIcon, FolderIcon,
+import { IconButton, PlusIcon, PencilIcon, DeleteIcon, DragHandleIcon, RefreshIcon,
          PlainLineEdit, PathLineEdit, FormStackRow, FormToggleRow, FormDivider,
-         FormCard, Expander } from "components.slint";
+         FormCard, FormSection, NavItem, PageView } from "components.slint";
 
+export enum SettingsPage { connection, dns, routing, certificates, ipsec, advanced, profiles, application }
+
+struct NavEntry {
+    page: SettingsPage,
+    label: string,
+    icon: string,
+    separator: bool,
+}
 
 export component SettingsWindow inherits Window {
     title: Tr.dialog-title;
-    min-width: max(800px, 230px + 50px + max(
-        max(
-            max(expander-dns.body-preferred-width, expander-routing.body-preferred-width),
-            max(expander-certs.body-preferred-width, expander-misc.body-preferred-width),
-        ),
-        max(expander-ipsec.body-preferred-width, expander-ui.body-preferred-width),
-    ));
-    min-height: 600px;
+    min-width: 780px;
+    min-height: 560px;
+    preferred-width: 880px;
+    preferred-height: 660px;
     default-font-size: 14px;
 
-    in property <length> min-form-width: 300px;
+    in-out property <SettingsPage> current-page: SettingsPage.connection;
+
+    property <[NavEntry]> nav-entries: [
+        { page: SettingsPage.connection, label: Tr.tab-connection, icon: "connection" },
+        { page: SettingsPage.dns, label: Tr.expand-dns, icon: "dns" },
+        { page: SettingsPage.routing, label: Tr.expand-routing, icon: "routing" },
+        { page: SettingsPage.certificates, label: Tr.expand-certificates, icon: "certs" },
+        { page: SettingsPage.ipsec, label: Tr.expand-ipsec, icon: "ipsec" },
+        { page: SettingsPage.advanced, label: Tr.tab-advanced, icon: "misc" },
+        { page: SettingsPage.profiles, label: Tr.profiles-header, icon: "profiles", separator: true },
+        { page: SettingsPage.application, label: Tr.tab-application, icon: "ui" },
+    ];
+    property <int> nav-focus-request: -1;
 
     // profile-list row geometry — kept here so the drag-and-drop math can stay in sync.
     property <length> profile-row-height: 32px;
@@ -32,8 +47,11 @@ export component SettingsWindow inherits Window {
     in property <int> default-profile-index: 0;
     in-out property <int> profile-index: 0;
 
-    // general tab
+    // connection page
     in-out property <string> server-name;
+    // Set by the controller to the address each fetch was started for, so that committing an unchanged address does not refetch.
+    in property <string> fetched-server-name;
+    in property <bool> fetching: false;
     in property <[string]> auth-types: [];
     in-out property <int> auth-type-index: 0;
     in property <[string]> tunnel-types: [];
@@ -56,6 +74,11 @@ export component SettingsWindow inherits Window {
     property <bool> show-cert-path: root.show-cert-fields && root.cert-type-index != 0 && root.cert-type-index != 4;
     property <bool> show-cert-password: root.show-cert-fields && (root.cert-type-index == 1 || root.cert-type-index == 3);
     property <bool> show-cert-id: root.show-cert-fields && (root.cert-type-index == 3 || root.cert-type-index == 4);
+    property <bool> is-ipsec: root.tunnel-type-index == 0;
+    property <string> auth-hint: root.fetching ? Tr.label-fetching-login-options
+        : root.auth-types.length > 0 ? ""
+        : root.server-name == "" ? Tr.label-enter-server-address
+        : Tr.label-fetch-login-options;
 
     // dns
     in-out property <bool> no-dns: false;
@@ -116,7 +139,6 @@ export component SettingsWindow inherits Window {
     in-out property <bool> auto-disconnect: false;
     in property <[string]> notification-levels: [];
     in-out property <int> notification-level-index: 0;
-    in-out property <bool> fetch-enabled: true;
 
     // error message
     in property <string> error-text;
@@ -167,349 +189,710 @@ export component SettingsWindow inherits Window {
     changed profile-index => { root.profile-changed(); }
     changed auth-type-index => { root.auth-type-changed(); }
     changed tunnel-type-index => { root.tunnel-type-changed(); }
-    changed machine-cert => {
-        self.height = max(self.preferred-height, root.min-height);
-        root.machine-cert-changed();
+    changed machine-cert => { root.machine-cert-changed(); }
+    changed is-ipsec => {
+        if (!self.is-ipsec && self.current-page == SettingsPage.ipsec) {
+            self.current-page = SettingsPage.connection;
+        }
     }
-    changed show-user-auth => { self.height = max(self.preferred-height, root.min-height); }
-    changed show-cert-auth => { self.height = max(self.preferred-height, root.min-height); }
-    changed machine-cert-visible => { self.height = max(self.preferred-height, root.min-height); }
+
+    function page-enabled(page: SettingsPage) -> bool {
+        page != SettingsPage.ipsec || root.is-ipsec
+    }
+
+    function nav-step(index: int, delta: int) {
+        let next = index + delta;
+        let target = next >= 0 && next < root.nav-entries.length && !root.page-enabled(root.nav-entries[next].page)
+            ? next + delta : next;
+        if (target >= 0 && target < root.nav-entries.length) {
+            root.current-page = root.nav-entries[target].page;
+            root.nav-focus-request = target;
+        }
+    }
+
+    function fetch-if-changed() {
+        if (root.server-name != root.fetched-server-name) {
+            root.fetch-info-clicked();
+        }
+    }
 
     VerticalLayout {
         padding: 10px;
         spacing: 0px;
 
         HorizontalLayout {
-            spacing: 6px;
+            spacing: 10px;
             vertical-stretch: 1;
 
             Rectangle {
-                width: 240px;
+                width: 230px;
                 background: Palette.alternate-background;
                 border-radius: 8px;
                 border-width: 1px;
                 border-color: Palette.border;
 
                 VerticalLayout {
-                    padding: 6px;
-                    spacing: 4px;
+                    padding: 8px;
+                    spacing: 2px;
+                    alignment: start;
 
-                    HorizontalLayout {
-                        spacing: 6px;
-                        padding-left: 6px;
-                        padding-right: 2px;
-                        padding-top: 2px;
-                        padding-bottom: 2px;
-
-                        Text {
-                            text: Tr.profiles-header;
-                            font-weight: 700;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                        }
-
-                        IconButton {
-                            clicked => { root.profile-new-clicked(); }
-                            PlusIcon { }
-                        }
+                    Text {
+                        text: Tr.label-profile;
+                        font-size: 12px;
+                        font-weight: 500;
+                        color: Palette.foreground.transparentize(0.3);
                     }
 
-                    Rectangle {
-                        height: 1px;
-                        background: Palette.border;
+                    ComboBox {
+                        model: root.profiles;
+                        current-index <=> root.profile-index;
                     }
 
-                    ScrollView {
-                        vertical-stretch: 1;
+                    Rectangle { height: 8px; }
 
-                        VerticalLayout {
-                            alignment: start;
-                            spacing: root.profile-row-spacing;
+                    for entry[i] in root.nav-entries: VerticalLayout {
+                        spacing: 2px;
 
-                            for name[i] in root.profiles: Rectangle {
-                                height: root.profile-row-height;
-                                clip: false;
+                        if entry.separator: Rectangle {
+                            height: 9px;
 
-                                content := Rectangle {
-                                    width: parent.width;
-                                    height: parent.height;
-                                    y: drag-ta.pressed ? drag-ta.mouse-y - drag-ta.pressed-y : 0px;
-                                    animate y {
-                                        duration: drag-ta.pressed ? 0ms : 140ms;
-                                        easing: ease-out;
-                                    }
-                                    border-radius: 4px;
-                                    background: root.profile-index == i
-                                        ? Palette.accent-background
-                                        : row-ta.has-hover || drag-ta.pressed
-                                            ? Palette.control-background.darker(0.1)
-                                            : transparent;
-                                    border-width: row-fs.has-focus ? 2px : 0px;
-                                    border-color: root.profile-index == i
-                                        ? Palette.accent-foreground
-                                        : Palette.accent-background;
-                                    drop-shadow-blur: drag-ta.pressed ? 12px : 0;
-                                    drop-shadow-color: #00000066;
-                                    drop-shadow-offset-y: drag-ta.pressed ? 2px : 0;
-                                    opacity: drag-ta.pressed ? 0.92 : 1.0;
-
-                                    row-fs := FocusScope {
-                                        property <bool> focus-requested: root.profile-focus-request == i;
-                                        changed focus-requested => {
-                                            if (self.focus-requested) {
-                                                self.focus();
-                                            }
-                                        }
-                                        focus-on-click: false;
-                                        focus-gained(reason) => { root.profile-focus-request = -1; }
-                                        key-pressed(event) => {
-                                            if (event.text == Key.UpArrow) {
-                                                if (i > 0) {
-                                                    root.profile-focus-request = i - 1;
-                                                }
-                                                return accept;
-                                            }
-                                            if (event.text == Key.DownArrow) {
-                                                if (i < root.profiles.length - 1) {
-                                                    root.profile-focus-request = i + 1;
-                                                }
-                                                return accept;
-                                            }
-                                            if (event.text == " " || event.text == Key.Return) {
-                                                root.profile-index = i;
-                                                return accept;
-                                            }
-                                            if (event.text == Key.F2) {
-                                                root.profile-index = i;
-                                                root.profile-rename-clicked();
-                                                return accept;
-                                            }
-                                            if (event.text == Key.Delete && i != root.default-profile-index) {
-                                                root.profile-index = i;
-                                                root.profile-delete-clicked();
-                                                return accept;
-                                            }
-                                            reject
-                                        }
-                                    }
-
-                                    row-ta := TouchArea {
-                                        clicked => { root.profile-index = i; }
-                                    }
-
-                                    HorizontalLayout {
-                                        padding-left: 2px;
-                                        padding-right: 4px;
-                                        spacing: 2px;
-
-                                        Rectangle {
-                                            width: 18px;
-
-                                            DragHandleIcon {
-                                                tint: root.profile-index == i
-                                                    ? Palette.accent-foreground
-                                                    : Palette.foreground.transparentize(0.4);
-                                            }
-                                        }
-
-                                        Text {
-                                            text: name;
-                                            vertical-alignment: center;
-                                            horizontal-stretch: 1;
-                                            overflow: elide;
-                                            color: root.profile-index == i
-                                                ? Palette.accent-foreground
-                                                : Palette.foreground;
-                                        }
-
-                                        VerticalLayout {
-                                            alignment: center;
-                                            IconButton {
-                                                clicked => {
-                                                    root.profile-index = i;
-                                                    root.profile-rename-clicked();
-                                                }
-                                                PencilIcon {
-                                                    tint: root.profile-index == i
-                                                        ? Palette.accent-foreground
-                                                        : Palette.foreground;
-                                                }
-                                            }
-                                        }
-
-                                        VerticalLayout {
-                                            alignment: center;
-                                            IconButton {
-                                                enabled: i != root.default-profile-index;
-                                                clicked => {
-                                                    root.profile-index = i;
-                                                    root.profile-delete-clicked();
-                                                }
-                                                if i != root.default-profile-index: DeleteIcon { }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Drag tracker stays in the OUTER (unmoving) rect to avoid
-                                // feedback when content.y follows the cursor.
-                                drag-ta := TouchArea {
-                                    x: 2px;
-                                    y: 0;
-                                    width: 20px;
-                                    height: parent.height;
-                                    property <int> drop-target:
-                                        clamp(i + round((self.mouse-y - self.pressed-y) / 1px
-                                                        / (root.profile-row-pitch / 1px)),
-                                              0,
-                                              root.profiles.length - 1);
-                                    mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
-                                    pointer-event(ev) => {
-                                        if (ev.button == PointerEventButton.left
-                                            && ev.kind == PointerEventKind.up) {
-                                            root.profile-index = i;
-                                            if (self.drop-target != i) {
-                                                root.profile-reorder(i, self.drop-target);
-                                            }
-                                        }
-                                    }
-                                }
+                            Rectangle {
+                                y: 4px;
+                                height: 1px;
+                                background: Palette.border;
                             }
+                        }
+
+                        NavItem {
+                            label: entry.label;
+                            icon-kind: entry.icon;
+                            selected: root.current-page == entry.page;
+                            enabled: root.page-enabled(entry.page);
+                            focus-requested: root.nav-focus-request == i;
+                            clicked => { root.current-page = entry.page; }
+                            step(delta) => { root.nav-step(i, delta); }
                         }
                     }
                 }
             }
 
-            TabWidget {
+            Rectangle {
                 horizontal-stretch: 1;
 
-                Tab {
-                    title: Tr.tab-general;
+                if root.current-page == SettingsPage.connection: PageView {
+                    title: Tr.tab-connection;
 
-                    ScrollView {
+                    FormSection {
+                        title: Tr.label-server;
+
+                        FormStackRow {
+                            label: Tr.label-server-address;
+                            Rectangle {
+                                min-height: server-address.min-height;
+                                preferred-height: server-address.preferred-height;
+
+                                server-address := PlainLineEdit {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    text <=> root.server-name;
+                                    right-padding: 32px;
+                                    accepted => { root.fetch-if-changed(); }
+                                    changed has-focus => {
+                                        if (!self.has-focus) {
+                                            root.fetch-if-changed();
+                                        }
+                                    }
+                                }
+                                IconButton {
+                                    x: parent.width - self.width - 4px;
+                                    y: (parent.height - self.height) / 2;
+                                    enabled: !root.fetching && server-address.text != "";
+                                    tooltip: Tr.label-refresh-login-options;
+                                    clicked => { root.fetch-info-clicked(); }
+                                    RefreshIcon {
+                                        tint: parent.enabled ? Palette.control-foreground
+                                                             : Palette.control-foreground.transparentize(0.6);
+                                    }
+                                }
+                            }
+                        }
+
+                        FormDivider { }
+
+                        FormStackRow {
+                            label: Tr.label-auth-method;
+                            ComboBox {
+                                model: root.auth-types;
+                                current-index <=> root.auth-type-index;
+                                enabled: root.auth-types.length > 0;
+                            }
+                            if root.auth-hint != "": Text {
+                                text: root.auth-hint;
+                                font-size: 12px;
+                                color: Palette.foreground.transparentize(0.35);
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        FormDivider { }
+
+                        FormStackRow {
+                            label: Tr.label-tunnel-type;
+                            ComboBox {
+                                model: root.tunnel-types;
+                                current-index <=> root.tunnel-type-index;
+                                enabled: root.tunnel-type-enabled;
+                            }
+                        }
+                    }
+
+                    if root.show-user-auth || root.machine-cert-visible || root.show-cert-fields: FormSection {
+                        title: Tr.label-credentials;
+
+                        if root.show-user-auth: FormStackRow {
+                            label: Tr.label-username;
+                            LineEdit {
+                                text <=> root.username;
+                            }
+                        }
+
+                        if root.show-user-auth: FormDivider { }
+                        if root.show-user-auth: FormStackRow {
+                            label: Tr.label-password;
+                            LineEdit {
+                                text <=> root.password;
+                                input-type: InputType.password;
+                            }
+                        }
+
+                        if root.show-user-auth: FormDivider { }
+                        if root.show-user-auth: FormToggleRow {
+                            label: Tr.label-keychain;
+                            Switch { checked <=> root.keychain; }
+                        }
+
+                        if root.machine-cert-visible && root.show-user-auth: FormDivider { }
+                        if root.machine-cert-visible: FormToggleRow {
+                            label: Tr.label-machine-cert-auth;
+                            Switch {
+                                checked <=> root.machine-cert;
+                                enabled: root.machine-cert-enabled;
+                            }
+                        }
+
+                        if root.show-cert-fields && (root.show-user-auth || root.machine-cert-visible): FormDivider { }
+                        if root.show-cert-fields: FormStackRow {
+                            label: Tr.label-cert-source;
+                            // A ComboBox placed directly in a conditional row leaks its min-width into the row height, so keep it wrapped.
+                            Rectangle {
+                                min-height: cert-type-box.min-height;
+                                preferred-height: cert-type-box.preferred-height;
+
+                                cert-type-box := ComboBox {
+                                    width: parent.width;
+                                    model: root.cert-types;
+                                    current-index <=> root.cert-type-index;
+                                }
+                            }
+                        }
+
+                        if root.show-cert-path: FormDivider { }
+                        if root.show-cert-path: FormStackRow {
+                            label: root.cert-type-index != 3 ? Tr.label-client-cert : Tr.label-driver-file;
+                            PathLineEdit {
+                                text <=> root.cert-path;
+                                browse-clicked => { root.browse-cert-path-clicked(); }
+                            }
+                        }
+
+                        if root.show-cert-password: FormDivider { }
+                        if root.show-cert-password: FormStackRow {
+                            label: root.cert-type-index != 3 ? Tr.label-cert-password : Tr.label-pkcs11-pin;
+                            LineEdit {
+                                text <=> root.cert-password;
+                                input-type: InputType.password;
+                            }
+                        }
+
+                        if root.show-cert-id: FormDivider { }
+                        if root.show-cert-id: FormStackRow {
+                            label: root.cert-type-index == 4 ? Tr.label-cert-name : Tr.label-cert-id;
+                            LineEdit {
+                                text <=> root.cert-id;
+                                placeholder-text: root.cert-type-index == 4 ? root.cert-id-placeholder : "";
+                            }
+                        }
+                    }
+                }
+
+                if root.current-page == SettingsPage.dns: PageView {
+                    title: Tr.expand-dns;
+
+                    FormSection {
+                        FormToggleRow {
+                            label: Tr.label-no-dns;
+                            Switch { checked <=> root.no-dns; }
+                        }
+
+                        FormDivider { }
+
+                        FormToggleRow {
+                            label: Tr.label-routing-domains;
+                            Switch {
+                                checked <=> root.set-routing-domains;
+                                enabled: !root.no-dns;
+                            }
+                        }
+
+                        if root.show-no-split-dns: FormDivider { }
+                        if root.show-no-split-dns: FormToggleRow {
+                            label: Tr.label-no-split-dns;
+                            Switch {
+                                checked <=> root.no-split-dns;
+                                enabled: !root.no-dns;
+                            }
+                        }
+
+                        if root.show-dns-resolver: FormDivider { }
+                        if root.show-dns-resolver: FormStackRow {
+                            label: Tr.label-dns-resolver;
+                            // A ComboBox placed directly in a conditional row leaks its min-width into the row height, so keep it wrapped.
+                            Rectangle {
+                                min-height: dns-resolver-box.min-height;
+                                preferred-height: dns-resolver-box.preferred-height;
+
+                                dns-resolver-box := ComboBox {
+                                    width: parent.width;
+                                    model: root.dns-resolvers;
+                                    current-index <=> root.dns-resolver-index;
+                                    enabled: !root.no-dns;
+                                }
+                            }
+                        }
+
+                        FormDivider { }
+
+                        FormStackRow {
+                            label: Tr.label-dns-servers;
+                            LineEdit {
+                                text <=> root.dns-servers;
+                                placeholder-text: Tr.placeholder-ip-addresses;
+                                enabled: !root.no-dns;
+                            }
+                        }
+
+                        FormDivider { }
+
+                        FormStackRow {
+                            label: Tr.label-ignored-dns-servers;
+                            LineEdit {
+                                text <=> root.ignored-dns-servers;
+                                placeholder-text: Tr.placeholder-ip-addresses;
+                                enabled: !root.no-dns;
+                            }
+                        }
+
+                        FormDivider { }
+
+                        FormStackRow {
+                            label: Tr.label-search-domains;
+                            LineEdit {
+                                text <=> root.search-domains;
+                                placeholder-text: Tr.placeholder-domains;
+                                enabled: !root.no-dns;
+                            }
+                        }
+
+                        FormDivider { }
+
+                        FormStackRow {
+                            label: Tr.label-ignored-domains;
+                            LineEdit {
+                                text <=> root.ignored-domains;
+                                placeholder-text: Tr.placeholder-domains;
+                                enabled: !root.no-dns;
+                            }
+                        }
+                    }
+                }
+
+                if root.current-page == SettingsPage.routing: PageView {
+                    title: Tr.expand-routing;
+
+                    FormSection {
+                        FormToggleRow {
+                            label: Tr.label-no-routing;
+                            Switch { checked <=> root.no-routing; }
+                        }
+
+                        FormDivider { }
+
+                        FormToggleRow {
+                            label: Tr.label-default-routing;
+                            Switch { checked <=> root.default-routing; }
+                        }
+
+                        FormDivider { }
+
+                        FormToggleRow {
+                            label: Tr.label-disable-ipv6;
+                            Switch { checked <=> root.disable-ipv6; }
+                        }
+
+                        FormDivider { }
+
+                        FormToggleRow {
+                            label: Tr.label-allow-forwarding;
+                            Switch { checked <=> root.allow-forwarding; }
+                        }
+
+                        FormDivider { }
+
+                        FormStackRow {
+                            label: Tr.label-add-routes;
+                            LineEdit {
+                                text <=> root.add-routes;
+                                placeholder-text: Tr.placeholder-routes;
+                            }
+                        }
+
+                        FormDivider { }
+
+                        FormStackRow {
+                            label: Tr.label-ignored-routes;
+                            LineEdit {
+                                text <=> root.ignored-routes;
+                                placeholder-text: Tr.placeholder-routes;
+                            }
+                        }
+                    }
+                }
+
+                if root.current-page == SettingsPage.certificates: PageView {
+                    title: Tr.expand-certificates;
+
+                    FormSection {
+                        FormToggleRow {
+                            label: Tr.label-no-cert-check;
+                            Switch { checked <=> root.no-cert-check; }
+                        }
+
+                        FormDivider { }
+
+                        FormStackRow {
+                            label: Tr.label-ca-cert;
+                            PathLineEdit {
+                                text <=> root.ca-cert;
+                                placeholder-text: Tr.placeholder-certs;
+                                browse-clicked => { root.browse-ca-cert-clicked(); }
+                            }
+                        }
+
+                        FormDivider { }
+
+                        FormStackRow {
+                            label: Tr.label-tls-version-max;
+                            ComboBox {
+                                model: root.tls-version-max-options;
+                                current-index <=> root.tls-version-max-index;
+                            }
+                        }
+
+                        FormDivider { }
+
+                        FormStackRow {
+                            label: Tr.label-ike-cert-validation;
+                            ComboBox {
+                                model: root.ike-cert-validations;
+                                current-index <=> root.ike-cert-validation-index;
+                                enabled: root.is-ipsec;
+                            }
+                        }
+                    }
+                }
+
+                if root.current-page == SettingsPage.ipsec: PageView {
+                    title: Tr.expand-ipsec;
+
+                    FormSection {
+                        FormStackRow {
+                            label: Tr.label-ike-version;
+                            ComboBox {
+                                model: root.ike-versions;
+                                current-index <=> root.ike-version-index;
+                            }
+                        }
+
+                        FormDivider { }
+
+                        FormStackRow {
+                            label: Tr.info-transport-type;
+                            ComboBox {
+                                model: root.transport-types;
+                                current-index <=> root.transport-type-index;
+                            }
+                        }
+
+                        FormDivider { }
+
+                        FormToggleRow {
+                            label: Tr.label-ike-persist;
+                            Switch { checked <=> root.ike-persist; }
+                        }
+
+                        FormDivider { }
+
+                        FormStackRow {
+                            label: Tr.label-ike-lifetime;
+                            LineEdit {
+                                text <=> root.ike-lifetime;
+                                input-type: InputType.number;
+                            }
+                        }
+
+                        FormDivider { }
+
+                        FormToggleRow {
+                            label: Tr.label-no-keepalive;
+                            Switch { checked <=> root.no-keepalive; }
+                        }
+
+                        FormDivider { }
+
+                        FormToggleRow {
+                            label: Tr.label-port-knock;
+                            Switch { checked <=> root.port-knock; }
+                        }
+                    }
+                }
+
+                if root.current-page == SettingsPage.advanced: PageView {
+                    title: Tr.tab-advanced;
+
+                    FormSection {
+                        FormStackRow {
+                            label: Tr.label-mtu;
+                            LineEdit {
+                                text <=> root.mtu;
+                                input-type: InputType.number;
+                            }
+                        }
+
+                        FormDivider { }
+
+                        FormStackRow {
+                            label: Tr.label-ip-lease-time;
+                            LineEdit {
+                                text <=> root.ip-lease-time;
+                                input-type: InputType.number;
+                            }
+                        }
+
+                        FormDivider { }
+
+                        FormToggleRow {
+                            label: Tr.label-use-internal-gateway-ip;
+                            Switch { checked <=> root.use-internal-gateway-ip; }
+                        }
+
+                        FormDivider { }
+
+                        FormStackRow {
+                            label: Tr.label-password-factor;
+                            LineEdit {
+                                text <=> root.password-factor;
+                                input-type: InputType.number;
+                            }
+                        }
+                    }
+                }
+
+                if root.current-page == SettingsPage.profiles: VerticalLayout {
+                    padding-left: 4px;
+                    padding-right: 4px;
+                    padding-bottom: 4px;
+                    spacing: 10px;
+
+                    HorizontalLayout {
+                        spacing: 6px;
+
+                        Text {
+                            text: Tr.profiles-header;
+                            font-size: 20px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+
                         VerticalLayout {
-                            padding-top: 6px;
-                            alignment: start;
+                            alignment: center;
+                            IconButton {
+                                tooltip: Tr.profile-new-title;
+                                clicked => { root.profile-new-clicked(); }
+                                PlusIcon { }
+                            }
+                        }
+                    }
 
-                            FormCard {
-                                min-width: 400px;
+                    FormCard {
+                        vertical-stretch: 1;
 
-                                VerticalLayout {
-                                    spacing: 0px;
+                        ScrollView {
+                            VerticalLayout {
+                                padding: 6px;
+                                alignment: start;
+                                spacing: root.profile-row-spacing;
 
-                                    FormStackRow {
-                                        label: Tr.label-server-address;
-                                        Rectangle {
-                                            min-height: server-address.min-height;
-                                            preferred-height: server-address.preferred-height;
+                                for name[i] in root.profiles: Rectangle {
+                                    height: root.profile-row-height;
+                                    clip: false;
 
-                                            server-address := PlainLineEdit {
-                                                width: parent.width;
-                                                height: parent.height;
-                                                text <=> root.server-name;
-                                                right-padding: 32px;
-                                                enabled: root.fetch-enabled;
+                                    content := Rectangle {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        y: drag-ta.pressed ? drag-ta.mouse-y - drag-ta.pressed-y : 0px;
+                                        animate y {
+                                            duration: drag-ta.pressed ? 0ms : 140ms;
+                                            easing: ease-out;
+                                        }
+                                        border-radius: 4px;
+                                        background: root.profile-index == i
+                                            ? Palette.accent-background
+                                            : row-ta.has-hover || drag-ta.pressed
+                                                ? Palette.control-background.darker(0.1)
+                                                : transparent;
+                                        border-width: row-fs.has-focus ? 2px : 0px;
+                                        border-color: root.profile-index == i
+                                            ? Palette.accent-foreground
+                                            : Palette.accent-background;
+                                        drop-shadow-blur: drag-ta.pressed ? 12px : 0;
+                                        drop-shadow-color: #00000066;
+                                        drop-shadow-offset-y: drag-ta.pressed ? 2px : 0;
+                                        opacity: drag-ta.pressed ? 0.92 : 1.0;
+
+                                        row-fs := FocusScope {
+                                            property <bool> focus-requested: root.profile-focus-request == i;
+                                            changed focus-requested => {
+                                                if (self.focus-requested) {
+                                                    self.focus();
+                                                }
                                             }
-                                            IconButton {
-                                                x: parent.width - self.width - 4px;
-                                                y: (parent.height - self.height) / 2;
-                                                enabled: root.fetch-enabled && server-address.text != "";
-                                                clicked => { root.fetch-info-clicked(); }
-                                                RefreshIcon {
-                                                    tint: parent.enabled ? Palette.control-foreground
-                                                                         : Palette.control-foreground.transparentize(0.6);
+                                            focus-on-click: false;
+                                            focus-gained(reason) => { root.profile-focus-request = -1; }
+                                            key-pressed(event) => {
+                                                if (event.text == Key.UpArrow) {
+                                                    if (i > 0) {
+                                                        root.profile-focus-request = i - 1;
+                                                    }
+                                                    return accept;
+                                                }
+                                                if (event.text == Key.DownArrow) {
+                                                    if (i < root.profiles.length - 1) {
+                                                        root.profile-focus-request = i + 1;
+                                                    }
+                                                    return accept;
+                                                }
+                                                if (event.text == " " || event.text == Key.Return) {
+                                                    root.profile-index = i;
+                                                    return accept;
+                                                }
+                                                if (event.text == Key.F2) {
+                                                    root.profile-index = i;
+                                                    root.profile-rename-clicked();
+                                                    return accept;
+                                                }
+                                                if (event.text == Key.Delete && i != root.default-profile-index) {
+                                                    root.profile-index = i;
+                                                    root.profile-delete-clicked();
+                                                    return accept;
+                                                }
+                                                reject
+                                            }
+                                        }
+
+                                        row-ta := TouchArea {
+                                            clicked => { root.profile-index = i; }
+                                            double-clicked => {
+                                                root.profile-index = i;
+                                                root.current-page = SettingsPage.connection;
+                                            }
+                                        }
+
+                                        HorizontalLayout {
+                                            padding-left: 2px;
+                                            padding-right: 4px;
+                                            spacing: 2px;
+
+                                            Rectangle {
+                                                width: 18px;
+
+                                                DragHandleIcon {
+                                                    tint: root.profile-index == i
+                                                        ? Palette.accent-foreground
+                                                        : Palette.foreground.transparentize(0.4);
+                                                }
+                                            }
+
+                                            Text {
+                                                text: name;
+                                                vertical-alignment: center;
+                                                horizontal-stretch: 1;
+                                                overflow: elide;
+                                                color: root.profile-index == i
+                                                    ? Palette.accent-foreground
+                                                    : Palette.foreground;
+                                            }
+
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconButton {
+                                                    clicked => {
+                                                        root.profile-index = i;
+                                                        root.profile-rename-clicked();
+                                                    }
+                                                    PencilIcon {
+                                                        tint: root.profile-index == i
+                                                            ? Palette.accent-foreground
+                                                            : Palette.foreground;
+                                                    }
+                                                }
+                                            }
+
+                                            VerticalLayout {
+                                                alignment: center;
+                                                IconButton {
+                                                    enabled: i != root.default-profile-index;
+                                                    clicked => {
+                                                        root.profile-index = i;
+                                                        root.profile-delete-clicked();
+                                                    }
+                                                    if i != root.default-profile-index: DeleteIcon { }
                                                 }
                                             }
                                         }
                                     }
 
-                                    FormDivider { }
-
-                                    FormStackRow {
-                                        label: Tr.label-auth-method;
-                                        ComboBox {
-                                            model: root.auth-types;
-                                            current-index <=> root.auth-type-index;
-                                        }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormStackRow {
-                                        label: Tr.label-tunnel-type;
-                                        ComboBox {
-                                            model: root.tunnel-types;
-                                            current-index <=> root.tunnel-type-index;
-                                            enabled: root.tunnel-type-enabled;
-                                        }
-                                    }
-
-                                    if root.machine-cert-visible: FormDivider { }
-                                    if root.machine-cert-visible: FormToggleRow {
-                                        label: Tr.label-machine-cert-auth;
-                                        Switch {
-                                            checked <=> root.machine-cert;
-                                            enabled: root.machine-cert-enabled;
-                                        }
-                                    }
-
-                                    if root.show-user-auth: FormDivider { }
-                                    if root.show-user-auth: FormStackRow {
-                                        label: Tr.label-username;
-                                        LineEdit {
-                                            text <=> root.username;
-                                        }
-                                    }
-
-                                    if root.show-user-auth: FormDivider { }
-                                    if root.show-user-auth: FormStackRow {
-                                        label: Tr.label-password;
-                                        LineEdit {
-                                            text <=> root.password;
-                                            input-type: InputType.password;
-                                        }
-                                    }
-
-                                    if root.show-cert-auth || root.machine-cert: FormDivider { }
-                                    if root.show-cert-auth || root.machine-cert: FormStackRow {
-                                        label: Tr.label-cert-source;
-                                        // A ComboBox placed directly in a conditional row leaks its min-width into the row height, so keep it wrapped.
-                                        Rectangle {
-                                            min-height: cert-type-box.min-height;
-                                            preferred-height: cert-type-box.preferred-height;
-
-                                            cert-type-box := ComboBox {
-                                                width: parent.width;
-                                                model: root.cert-types;
-                                                current-index <=> root.cert-type-index;
+                                    // Drag tracker stays in the OUTER (unmoving) rect to avoid
+                                    // feedback when content.y follows the cursor.
+                                    drag-ta := TouchArea {
+                                        x: 2px;
+                                        y: 0;
+                                        width: 20px;
+                                        height: parent.height;
+                                        property <int> drop-target:
+                                            clamp(i + round((self.mouse-y - self.pressed-y) / 1px
+                                                            / (root.profile-row-pitch / 1px)),
+                                                  0,
+                                                  root.profiles.length - 1);
+                                        mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+                                        pointer-event(ev) => {
+                                            if (ev.button == PointerEventButton.left
+                                                && ev.kind == PointerEventKind.up) {
+                                                root.profile-index = i;
+                                                if (self.drop-target != i) {
+                                                    root.profile-reorder(i, self.drop-target);
+                                                }
                                             }
-                                        }
-                                    }
-
-                                    if root.show-cert-path: FormDivider { }
-                                    if root.show-cert-path: FormStackRow {
-                                        label: root.cert-type-index != 3 ? Tr.label-client-cert : Tr.label-driver-file;
-                                        PathLineEdit {
-                                            text <=> root.cert-path;
-                                            browse-clicked => { root.browse-cert-path-clicked(); }
-                                        }
-                                    }
-
-                                    if root.show-cert-password: FormDivider { }
-                                    if root.show-cert-password: FormStackRow {
-                                        label: root.cert-type-index != 3 ? Tr.label-cert-password : Tr.label-pkcs11-pin;
-                                        LineEdit {
-                                            text <=> root.cert-password;
-                                            input-type: InputType.password;
-                                        }
-                                    }
-
-                                    if root.show-cert-id: FormDivider { }
-                                    if root.show-cert-id: FormStackRow {
-                                        label: root.cert-type-index == 4 ? Tr.label-cert-name : Tr.label-cert-id;
-                                        LineEdit {
-                                            text <=> root.cert-id;
-                                            placeholder-text: root.cert-type-index == 4 ? root.cert-id-placeholder : "";
                                         }
                                     }
                                 }
@@ -518,392 +901,65 @@ export component SettingsWindow inherits Window {
                     }
                 }
 
-                Tab {
-                    title: Tr.tab-advanced;
+                if root.current-page == SettingsPage.application: PageView {
+                    title: Tr.tab-application;
 
-                    ScrollView {
-                        VerticalLayout {
-                            padding-top: 6px;
-                            spacing: 8px;
-                            alignment: start;
+                    FormSection {
+                        FormToggleRow {
+                            label: Tr.label-auto-connect;
+                            Switch { checked <=> root.auto-connect; }
+                        }
 
-                            expander-dns := Expander {
-                                title: Tr.expand-dns;
-                                icon-kind: "dns";
+                        FormDivider { }
 
-                                VerticalLayout {
-                                    spacing: 0px;
+                        FormToggleRow {
+                            label: Tr.label-auto-disconnect;
+                            Switch { checked <=> root.auto-disconnect; }
+                        }
 
-                                    FormToggleRow {
-                                        label: Tr.label-no-dns;
-                                        Switch { checked <=> root.no-dns; }
-                                    }
+                        if root.icon-theme-visible: FormDivider { }
+                        if root.icon-theme-visible: FormStackRow {
+                            label: Tr.label-icon-theme;
+                            // A ComboBox placed directly in a conditional row leaks its min-width into the row height, so keep it wrapped.
+                            Rectangle {
+                                min-height: icon-theme-box.min-height;
+                                preferred-height: icon-theme-box.preferred-height;
 
-                                    FormDivider { }
-
-                                    FormToggleRow {
-                                        label: Tr.label-routing-domains;
-                                        Switch {
-                                            checked <=> root.set-routing-domains;
-                                            enabled: !root.no-dns;
-                                        }
-                                    }
-
-                                    FormDivider { }
-
-                                    if root.show-no-split-dns: FormToggleRow {
-                                        label: Tr.label-no-split-dns;
-                                        Switch {
-                                            checked <=> root.no-split-dns;
-                                            enabled: !root.no-dns;
-                                        }
-                                    }
-
-                                    if root.show-no-split-dns: FormDivider { }
-
-                                    if root.show-dns-resolver: FormStackRow {
-                                        label: Tr.label-dns-resolver;
-                                        ComboBox {
-                                            model: root.dns-resolvers;
-                                            current-index <=> root.dns-resolver-index;
-                                            min-width: root.min-form-width;
-                                            enabled: !root.no-dns;
-                                        }
-                                    }
-
-                                    if root.show-dns-resolver: FormDivider { }
-
-                                    FormStackRow {
-                                        label: Tr.label-dns-servers;
-                                        LineEdit {
-                                            text <=> root.dns-servers;
-                                            placeholder-text: Tr.placeholder-ip-addresses;
-                                            min-width: root.min-form-width;
-                                            enabled: !root.no-dns;
-                                        }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormStackRow {
-                                        label: Tr.label-ignored-dns-servers;
-                                        LineEdit {
-                                            text <=> root.ignored-dns-servers;
-                                            placeholder-text: Tr.placeholder-ip-addresses;
-                                            enabled: !root.no-dns;
-                                        }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormStackRow {
-                                        label: Tr.label-search-domains;
-                                        LineEdit {
-                                            text <=> root.search-domains;
-                                            placeholder-text: Tr.placeholder-domains;
-                                            enabled: !root.no-dns;
-                                        }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormStackRow {
-                                        label: Tr.label-ignored-domains;
-                                        LineEdit {
-                                            text <=> root.ignored-domains;
-                                            placeholder-text: Tr.placeholder-domains;
-                                            enabled: !root.no-dns;
-                                        }
-                                    }
+                                icon-theme-box := ComboBox {
+                                    width: parent.width;
+                                    model: root.icon-themes;
+                                    current-index <=> root.icon-theme-index;
                                 }
                             }
+                        }
 
-                            expander-routing := Expander {
-                                title: Tr.expand-routing;
-                                icon-kind: "routing";
+                        FormDivider { }
 
-                                VerticalLayout {
-                                    spacing: 0px;
-
-                                    FormToggleRow {
-                                        label: Tr.label-no-routing;
-                                        Switch { checked <=> root.no-routing; }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormToggleRow {
-                                        label: Tr.label-default-routing;
-                                        Switch { checked <=> root.default-routing; }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormToggleRow {
-                                        label: Tr.label-disable-ipv6;
-                                        Switch { checked <=> root.disable-ipv6; }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormStackRow {
-                                        label: Tr.label-add-routes;
-                                        LineEdit {
-                                            text <=> root.add-routes;
-                                            placeholder-text: Tr.placeholder-routes;
-                                            min-width: root.min-form-width;
-                                        }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormStackRow {
-                                        label: Tr.label-ignored-routes;
-                                        LineEdit {
-                                            text <=> root.ignored-routes;
-                                            placeholder-text: Tr.placeholder-routes;
-                                        }
-                                    }
-
-                                }
+                        FormStackRow {
+                            label: Tr.label-color-theme;
+                            ComboBox {
+                                model: root.color-themes;
+                                current-index <=> root.color-theme-index;
                             }
+                        }
 
-                            expander-certs := Expander {
-                                title: Tr.expand-certificates;
-                                icon-kind: "certs";
+                        FormDivider { }
 
-                                VerticalLayout {
-                                    spacing: 0px;
-
-                                    FormToggleRow {
-                                        label: Tr.label-no-cert-check;
-                                        Switch { checked <=> root.no-cert-check; }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormStackRow {
-                                        label: Tr.label-ca-cert;
-                                        PathLineEdit {
-                                            min-width: root.min-form-width;
-                                            text <=> root.ca-cert;
-                                            placeholder-text: Tr.placeholder-certs;
-                                            browse-clicked => { root.browse-ca-cert-clicked(); }
-                                        }
-                                    }
-                                }
+                        FormStackRow {
+                            label: Tr.label-language;
+                            ComboBox {
+                                model: root.locales;
+                                current-index <=> root.locale-index;
                             }
+                        }
 
-                            expander-ipsec := Expander {
-                                title: Tr.expand-ipsec;
-                                icon-kind: "ipsec";
+                        FormDivider { }
 
-                                VerticalLayout {
-                                    spacing: 0px;
-
-                                    FormToggleRow {
-                                        label: Tr.label-ike-persist;
-                                        Switch { checked <=> root.ike-persist; }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormToggleRow {
-                                        label: Tr.label-no-keepalive;
-                                        Switch { checked <=> root.no-keepalive; }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormToggleRow {
-                                        label: Tr.label-port-knock;
-                                        Switch { checked <=> root.port-knock; }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormStackRow {
-                                        label: Tr.label-ike-version;
-                                        ComboBox {
-                                            model: root.ike-versions;
-                                            current-index <=> root.ike-version-index;
-                                            min-width: root.min-form-width;
-                                        }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormStackRow {
-                                        label: Tr.label-ike-cert-validation;
-                                        ComboBox {
-                                            model: root.ike-cert-validations;
-                                            current-index <=> root.ike-cert-validation-index;
-                                            min-width: root.min-form-width;
-                                        }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormStackRow {
-                                        label: Tr.label-ike-lifetime;
-                                        LineEdit {
-                                            text <=> root.ike-lifetime;
-                                            input-type: InputType.number;
-                                            min-width: root.min-form-width;
-                                        }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormStackRow {
-                                        label: Tr.info-transport-type;
-                                        ComboBox {
-                                            model: root.transport-types;
-                                            current-index <=> root.transport-type-index;
-                                            min-width: root.min-form-width;
-                                        }
-                                    }
-                                }
-                            }
-
-                            expander-misc := Expander {
-                                title: Tr.expand-misc;
-                                icon-kind: "misc";
-
-                                VerticalLayout {
-                                    spacing: 0px;
-
-                                    FormToggleRow {
-                                        label: Tr.label-keychain;
-                                        Switch { checked <=> root.keychain; }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormToggleRow {
-                                        label: Tr.label-allow-forwarding;
-                                        Switch { checked <=> root.allow-forwarding; }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormToggleRow {
-                                        label: Tr.label-use-internal-gateway-ip;
-                                        Switch { checked <=> root.use-internal-gateway-ip; }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormStackRow {
-                                        label: Tr.label-password-factor;
-                                        LineEdit {
-                                            text <=> root.password-factor;
-                                            input-type: InputType.number;
-                                            min-width: root.min-form-width;
-                                        }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormStackRow {
-                                        label: Tr.label-ip-lease-time;
-                                        LineEdit {
-                                            text <=> root.ip-lease-time;
-                                            input-type: InputType.number;
-                                        }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormStackRow {
-                                        label: Tr.label-mtu;
-                                        LineEdit {
-                                            text <=> root.mtu;
-                                            input-type: InputType.number;
-                                        }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormStackRow {
-                                        label: Tr.label-tls-version-max;
-                                        ComboBox {
-                                            model: root.tls-version-max-options;
-                                            current-index <=> root.tls-version-max-index;
-                                            min-width: root.min-form-width;
-                                        }
-                                    }
-                                }
-                            }
-
-                            expander-ui := Expander {
-                                title: Tr.expand-ui;
-                                icon-kind: "ui";
-
-                                VerticalLayout {
-                                    spacing: 0px;
-
-                                    FormToggleRow {
-                                        label: Tr.label-auto-connect;
-                                        Switch { checked <=> root.auto-connect; }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormToggleRow {
-                                        label: Tr.label-auto-disconnect;
-                                        Switch { checked <=> root.auto-disconnect; }
-                                    }
-
-                                    FormDivider { }
-
-                                    if root.icon-theme-visible: FormStackRow {
-                                        label: Tr.label-icon-theme;
-                                        // A ComboBox placed directly in a conditional row leaks its min-width into the row height, so keep it wrapped.
-                                        Rectangle {
-                                            min-width: root.min-form-width;
-                                            min-height: icon-theme-box.min-height;
-                                            preferred-height: icon-theme-box.preferred-height;
-
-                                            icon-theme-box := ComboBox {
-                                                width: parent.width;
-                                                model: root.icon-themes;
-                                                current-index <=> root.icon-theme-index;
-                                            }
-                                        }
-                                    }
-
-                                    if root.icon-theme-visible: FormDivider { }
-
-                                    FormStackRow {
-                                        label: Tr.label-color-theme;
-                                        ComboBox {
-                                            model: root.icon-themes;
-                                            current-index <=> root.color-theme-index;
-                                            min-width: root.min-form-width;
-                                        }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormStackRow {
-                                        label: Tr.label-language;
-                                        ComboBox {
-                                            model: root.locales;
-                                            current-index <=> root.locale-index;
-                                        }
-                                    }
-
-                                    FormDivider { }
-
-                                    FormStackRow {
-                                        label: Tr.label-notification-level;
-                                        ComboBox {
-                                            model: root.notification-levels;
-                                            current-index <=> root.notification-level-index;
-                                        }
-                                    }
-                                }
+                        FormStackRow {
+                            label: Tr.label-notification-level;
+                            ComboBox {
+                                model: root.notification-levels;
+                                current-index <=> root.notification-level-index;
                             }
                         }
                     }

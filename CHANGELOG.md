@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- GUI: new settings window layout with sidebar navigation.
+
 ### Fixed
 
 - IPsec: release the TUN device and dedicated UDP socket when a tunnel stops, even if the gateway sends no more packets.

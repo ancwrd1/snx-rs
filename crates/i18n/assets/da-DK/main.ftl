@@ -67,16 +67,22 @@ label-use-internal-gateway-ip = Brug gatewayens interne IP-adresse
 label-pin-required = PIN er påkrævet for HSM-enhedsgodkendelse
 label-pin = PIN
 label-notification-level = Notifikationsniveau
+label-profile = Profil
+label-server = Server
+label-credentials = Legitimationsoplysninger
+label-enter-server-address = Indtast serveradressen for at hente login-mulighederne
+label-fetching-login-options = Henter login-mulighederne fra serveren…
+label-fetch-login-options = Tryk på Enter eller klik på opdateringsknappen for at hente login-mulighederne
+label-refresh-login-options = Hent login-mulighederne fra serveren
 
 # Tabs and expanders
-tab-general = Generelt
+tab-connection = Forbindelse
 tab-advanced = Avanceret
+tab-application = Program
 expand-dns = DNS
 expand-routing = Routing
 expand-certificates = Certifikater
 expand-ipsec = IPsec
-expand-misc = Yderligere indstillinger
-expand-ui = Brugergrænseflade-indstillinger
 
 # Error messages
 error-no-server-name = Ingen serveradresse angivet

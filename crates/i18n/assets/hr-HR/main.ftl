@@ -67,16 +67,22 @@ label-use-internal-gateway-ip = Koristi internu IP adresu pristupnika
 label-pin-required = PIN je potreban za autentifikaciju HSM uređaja
 label-pin = PIN
 label-notification-level = Razina obavijesti
+label-profile = Profil
+label-server = Poslužitelj
+label-credentials = Vjerodajnice
+label-enter-server-address = Unesite adresu poslužitelja za dohvaćanje mogućnosti prijave
+label-fetching-login-options = Dohvaćanje mogućnosti prijave s poslužitelja…
+label-fetch-login-options = Pritisnite Enter ili kliknite gumb za osvježavanje za dohvaćanje mogućnosti prijave
+label-refresh-login-options = Dohvati mogućnosti prijave s poslužitelja
 
 # Tabs and expanders
-tab-general = Općenito
+tab-connection = Veza
 tab-advanced = Napredno
+tab-application = Aplikacija
 expand-dns = DNS
 expand-routing = Usmjeravanje
 expand-certificates = Certifikati
 expand-ipsec = IPsec
-expand-misc = Razne postavke
-expand-ui = Postavke sučelja
 
 # Error messages
 error-no-server-name = Nije navedena adresa poslužitelja
