@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - "Invalid authentication response" after a successful login when the user name is all digits (#294).
 - IPsec: the prompt for a second authentication factor showed the result of the first one instead.
 
+### Security
+
+- IPsec: with `ike-cert-validation=trusted-issuers`, the `ca-cert` roots replace the system certificate store instead of adding to it, and the gateway IP address from the gateway information is accepted as a certificate name only when `ca-cert` is set (GHSA-9mp7-5rmj-g286).
+- An invalid `ike-cert-validation` or `ike-version` value in a configuration file is now an error instead of silently falling back to the default.
+
 ## [6.8.0] - 2026-12-16
 
 ### Changed

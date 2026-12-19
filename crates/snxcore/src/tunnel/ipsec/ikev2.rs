@@ -239,15 +239,18 @@ impl Ikev2TunnelConnector {
 
         self.username = username.clone();
 
+        let certificate_validation = auth::certificate_validation(&self.params, &info).await?;
+        let server_ip = auth::certificate_server_ip(&certificate_validation, &info);
+
         let step = self
             .service
             .do_auth(Ikev2AuthRequest {
                 username,
                 auth_blob: auth_blob.to_string(),
                 machine_name,
-                certificate_validation: auth::certificate_validation(&self.params, &info).await?,
+                certificate_validation,
                 server_name: Some(util::server_host(&self.params.server_name).to_owned()),
-                server_ip: Some(info.connectivity_info.server_ip),
+                server_ip,
             })
             .await?;
 

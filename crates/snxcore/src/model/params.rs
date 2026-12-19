@@ -948,8 +948,8 @@ impl TunnelParams {
                 "cert-id" => params.cert_id = Some(v),
                 "if-name" => params.if_name = Some(v),
                 "keychain" => params.keychain = v.parse().unwrap_or_default(),
-                "ike-version" => params.ike_version = v.parse().unwrap_or_default(),
-                "ike-cert-validation" => params.ike_cert_validation = v.parse().unwrap_or_default(),
+                "ike-version" => params.ike_version = v.parse()?,
+                "ike-cert-validation" => params.ike_cert_validation = v.parse()?,
                 "ike-lifetime" => {
                     params.ike_lifetime = v.parse::<u64>().ok().map_or(DEFAULT_IKE_LIFETIME, Duration::from_secs);
                 }
@@ -1142,10 +1142,11 @@ impl TunnelParams {
 
         if let Ok(mut entries) = fs::read_dir(path) {
             while let Some(Ok(entry)) = entries.next() {
-                if entry.file_name().to_string_lossy().strip_suffix(".conf").is_some()
-                    && let Ok(params) = TunnelParams::load(entry.path())
-                {
-                    result.push(params);
+                if entry.file_name().to_string_lossy().strip_suffix(".conf").is_some() {
+                    match TunnelParams::load(entry.path()) {
+                        Ok(params) => result.push(params),
+                        Err(e) => warn!("Skipping {}: {e}", entry.path().display()),
+                    }
                 }
             }
         }
@@ -1223,6 +1224,21 @@ mod tests {
 
         let loaded = TunnelParams::load(&temp_path).unwrap();
         assert_eq!(loaded, params);
+    }
+
+    #[test]
+    fn test_load_rejects_invalid_ike_options() {
+        for line in ["ike-cert-validation=trusted-issuer", "ike-version=3"] {
+            let file = tempfile::NamedTempFile::new().unwrap();
+            fs::write(file.path(), format!("server-name=foo\n{line}\n")).unwrap();
+            assert!(TunnelParams::load(file.path()).is_err(), "{line}");
+        }
+
+        let file = tempfile::NamedTempFile::new().unwrap();
+        fs::write(file.path(), "ike-cert-validation=trusted-issuers\nike-version=1\n").unwrap();
+        let params = TunnelParams::load(file.path()).unwrap();
+        assert_eq!(params.ike_cert_validation, IkeCertValidation::TrustedIssuers);
+        assert_eq!(params.ike_version, IkeVersion::V1);
     }
 
     #[test]

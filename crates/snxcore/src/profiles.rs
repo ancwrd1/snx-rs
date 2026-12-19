@@ -8,6 +8,7 @@ use std::{
 };
 
 use anyhow::anyhow;
+use tracing::warn;
 use uuid::Uuid;
 
 use crate::model::params::{DEFAULT_PROFILE_UUID, TunnelParams};
@@ -78,10 +79,10 @@ impl ProfilesState {
                 continue;
             }
             self.modified.insert(item.config_file.clone(), mtime);
-            if let Ok(params) = TunnelParams::load(&item.config_file)
-                && params.profile_id == item.profile_id
-            {
-                *item = Arc::new(params);
+            match TunnelParams::load(&item.config_file) {
+                Ok(params) if params.profile_id == item.profile_id => *item = Arc::new(params),
+                Ok(_) => {}
+                Err(e) => warn!("Cannot reload {}: {e}", item.config_file.display()),
             }
         }
     }

@@ -9,9 +9,11 @@ The following parameters control certificate validation during TLS and IKE excha
 * `ike-cert-validation`: how the IPsec gateway certificate received during the IKE exchange is validated, for both IKEv1 and IKEv2:
   - `fingerprints` - the default. The gateway certificate must match a certificate fingerprint published by the
     gateway. When the gateway publishes no fingerprints, the certificate is not validated.
-  - `trusted-issuers` - the gateway certificate must chain to a root in the system certificate store or in `ca-cert`,
-    and must be valid for the `server-name` host or the IP address the gateway reports in its connectivity information. A Check Point internal CA root must be
-    added to `ca-cert`, and the gateway certificate must list the host name or IP address in its subject alternative names.
+  - `trusted-issuers` - the gateway certificate must chain to a root in `ca-cert`, or to a root in the system certificate
+    store when `ca-cert` is not set; the `ca-cert` roots replace the system store rather than add to it. A Check Point
+    internal CA root must be added to `ca-cert`. The gateway certificate must list the `server-name` host or IP address in
+    its subject alternative names. With `ca-cert` set, the IP address the gateway reports in its connectivity information
+    is accepted too; without it, that address is not trusted, as it may come from an unauthenticated connection.
   - `none` - no validation. Insecure and not recommended.
 
 Note that enabling the insecure option may compromise the channel security.

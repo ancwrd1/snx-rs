@@ -3,7 +3,10 @@
 //! authentication blob which travels in an IKEv1 attribute payload or an IKEv2
 //! notify without changing shape.
 
-use std::path::{Path, PathBuf};
+use std::{
+    net::Ipv4Addr,
+    path::{Path, PathBuf},
+};
 
 use anyhow::Context;
 use bytes::Bytes;
@@ -64,6 +67,20 @@ pub(crate) async fn certificate_validation(
             IkeCertificateValidation::TrustedIssuers(roots)
         }
     })
+}
+
+/// The address the gateway certificate may be valid for besides `server-name`. It is taken from the gateway
+/// information, which an on-path attacker can forge when `ignore-server-cert` is set, so it is accepted only
+/// when the chain must lead to a `ca-cert` root: against the system roots, a publicly issued certificate for an
+/// address the attacker controls would pass (GHSA-9mp7-5rmj-g286).
+pub(crate) fn certificate_server_ip(
+    validation: &IkeCertificateValidation,
+    info: &GatewayInformation,
+) -> Option<Ipv4Addr> {
+    match validation {
+        IkeCertificateValidation::TrustedIssuers(roots) if !roots.is_empty() => Some(info.connectivity_info.server_ip),
+        _ => None,
+    }
 }
 
 /// The `ca-cert` files may be PEM bundles or single DER certificates; `isakmp` takes DER only.
@@ -235,6 +252,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::model::proto::{ConnectivityInfo, ProtocolVersion};
 
     fn certificate(cn: &str) -> X509 {
         let key = PKey::from_rsa(Rsa::generate(2048).unwrap()).unwrap();
@@ -265,6 +283,37 @@ mod tests {
         assert_eq!(der_certificates(&first.to_der().unwrap()).unwrap(), vec![der(&first)]);
 
         assert!(der_certificates(b"not a certificate").is_err());
+    }
+
+    #[test]
+    fn test_gateway_reported_ip_needs_ca_cert_roots() {
+        let server_ip = Ipv4Addr::new(192, 0, 2, 1);
+        let info = GatewayInformation {
+            protocol_version: ProtocolVersion { protocol_version: 0 },
+            connectivity_info: ConnectivityInfo {
+                default_authentication_method: None,
+                client_enabled: true,
+                supported_data_tunnel_protocols: vec![],
+                connectivity_type: String::new(),
+                server_ip,
+                ipsec_transport: String::new(),
+                tcpt_port: 0,
+                natt_port: 0,
+                connect_with_certificate_url: String::new(),
+                internal_ca_fingerprint: Default::default(),
+            },
+            login_options_data: None,
+        };
+
+        let pinned = IkeCertificateValidation::TrustedIssuers(vec![Bytes::from(certificate("ca").to_der().unwrap())]);
+        assert_eq!(certificate_server_ip(&pinned, &info), Some(server_ip));
+
+        let system_roots = IkeCertificateValidation::TrustedIssuers(Vec::new());
+        assert_eq!(certificate_server_ip(&system_roots, &info), None);
+
+        let fingerprints = IkeCertificateValidation::Fingerprints(vec!["fp".to_owned()]);
+        assert_eq!(certificate_server_ip(&fingerprints, &info), None);
+        assert_eq!(certificate_server_ip(&IkeCertificateValidation::None, &info), None);
     }
 
     fn challenge(name: &str) -> MfaChallenge {

@@ -753,11 +753,14 @@ impl Ikev1TunnelConnector {
 
         trace!("Authentication blob: {}", realm_expr);
 
+        let certificate_validation = auth::certificate_validation(&self.params, &info).await?;
+        let server_ip = auth::certificate_server_ip(&certificate_validation, &info);
+
         let identity_request = IdentityRequest {
             auth_blob: realm_expr.to_string(),
-            certificate_validation: auth::certificate_validation(&self.params, &info).await?,
+            certificate_validation,
             server_name: Some(util::server_host(&self.params.server_name).to_owned()),
-            server_ip: Some(info.connectivity_info.server_ip),
+            server_ip,
             with_mfa: info
                 .is_multi_factor_login_type(&self.params.login_type, self.params.user_defined_factor.as_deref()),
         };
