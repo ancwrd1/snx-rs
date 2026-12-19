@@ -2946,7 +2946,7 @@ dependencies = [
 
 [[package]]
 name = "i18n"
-version = "6.8.0"
+version = "6.9.0"
 dependencies = [
  "cached",
  "fluent-templates",
@@ -6169,9 +6169,9 @@ dependencies = [
 
 [[package]]
 name = "smallvec"
-version = "1.16.6"
+version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 
 [[package]]
 name = "smithay-client-toolkit"
@@ -6278,7 +6278,7 @@ dependencies = [
 
 [[package]]
 name = "snx-rs"
-version = "6.8.0"
+version = "6.9.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -6298,7 +6298,7 @@ dependencies = [
 
 [[package]]
 name = "snx-rs-gui"
-version = "6.8.0"
+version = "6.9.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -6348,7 +6348,7 @@ dependencies = [
 
 [[package]]
 name = "snxcore"
-version = "6.8.0"
+version = "6.9.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6406,7 +6406,7 @@ dependencies = [
 
 [[package]]
 name = "snxctl"
-version = "6.8.0"
+version = "6.9.0"
 dependencies = [
  "anyhow",
  "clap",

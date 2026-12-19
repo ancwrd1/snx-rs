@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [6.9.0] - 2026-12-19
 
 ### Changed
 
@@ -1394,7 +1394,7 @@ Initial release.
 - `search-domains` option for additional search domains.
 - systemd service for running the client as a daemon.
 
-[Unreleased]: https://github.com/ancwrd1/snx-rs/compare/v6.8.0...HEAD
+[6.9.0]: https://github.com/ancwrd1/snx-rs/compare/v6.8.0...v6.9.0
 [6.8.0]: https://github.com/ancwrd1/snx-rs/compare/v6.7.2...v6.8.0
 [6.7.2]: https://github.com/ancwrd1/snx-rs/compare/v6.7.1...v6.7.2
 [6.7.1]: https://github.com/ancwrd1/snx-rs/compare/v6.7.0...v6.7.1
