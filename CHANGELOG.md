@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - IPsec: with `ike-cert-validation=trusted-issuers`, the `ca-cert` roots replace the system certificate store instead of adding to it, and the gateway IP address from the gateway information is accepted as a certificate name only when `ca-cert` is set (GHSA-9mp7-5rmj-g286).
 - An invalid `ike-cert-validation` or `ike-version` value in a configuration file is now an error instead of silently falling back to the default.
+- IKEv2: the gateway's first IKE_AUTH response must be signed with the key of its certificate; a shared-key MIC there let an on-path attacker impersonate the gateway and receive the user's password (GHSA-ph24-8wq6-g3pf).
 
 ## [6.8.0] - 2026-12-16
 
