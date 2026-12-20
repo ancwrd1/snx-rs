@@ -413,7 +413,7 @@ impl Ikev2TunnelConnector {
 
         if self.ipsec_session.ike_timestamp + self.ipsec_session.ike_lifetime <= Timestamp::now() {
             info!("IKE SA expired, disconnecting tunnel");
-            let _ = self.terminate_tunnel(true).await;
+            let _ = self.terminate_tunnel(false).await;
             return Ok(());
         }
 
@@ -459,7 +459,7 @@ impl Ikev2TunnelConnector {
                 PeerRequest::IkeSaRekeyed => self.apply_new_ike_sa(),
                 PeerRequest::Deleted => {
                     info!("Gateway deleted the SA, disconnecting tunnel");
-                    return self.terminate_tunnel(true).await;
+                    return self.terminate_tunnel(false).await;
                 }
                 PeerRequest::Other => {}
             }
@@ -776,6 +776,11 @@ impl TunnelConnector for Ikev2TunnelConnector {
 
     async fn terminate_tunnel(&mut self, signout: bool) -> anyhow::Result<()> {
         if let Some(sender) = self.command_sender.take() {
+            // the command server forgets the connector before the tunnel reports
+            // that it is down, so the IKE SA cannot wait for the Disconnected event
+            if signout {
+                let _ = self.service.delete_ike_sa().await;
+            }
             let _ = sender.send(TunnelCommand::Terminate(signout)).await;
         }
         Ok(())
@@ -789,7 +794,7 @@ impl TunnelConnector for Ikev2TunnelConnector {
             TunnelEvent::Disconnected => {
                 debug!("Tunnel disconnected");
 
-                if !self.params.ike_persist {
+                if self.command_sender.take().is_some() && !self.params.ike_persist {
                     let _ = self.service.delete_ike_sa().await;
                 }
             }
