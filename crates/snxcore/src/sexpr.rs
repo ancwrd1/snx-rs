@@ -2,7 +2,6 @@ use std::{borrow::Cow, collections::BTreeMap, fmt, str::FromStr};
 
 use anyhow::{Context, anyhow};
 use i18n::tr;
-use num_traits::Num;
 use pest::{Parser, iterators::Pairs};
 use pest_derive::Parser;
 use serde::{
@@ -25,6 +24,28 @@ type RulePairs<'a> = Pairs<'a, Rule>;
 #[derive(Parser)]
 #[grammar = "sexpr.pest"]
 struct SExpressionParser;
+
+pub trait SPath<'a> {
+    fn path(&self) -> impl Iterator<Item = &'a str> + '_;
+}
+
+impl<'a> SPath<'a> for &'a str {
+    fn path(&self) -> impl Iterator<Item = &'a str> + '_ {
+        self.split(":")
+    }
+}
+
+impl<'a> SPath<'a> for &'_ [&'a str] {
+    fn path(&self) -> impl Iterator<Item = &'a str> + '_ {
+        self.iter().copied()
+    }
+}
+
+impl<'a, const N: usize> SPath<'a> for [&'a str; N] {
+    fn path(&self) -> impl Iterator<Item = &'a str> + '_ {
+        self.iter().copied()
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, enum_as_inner::EnumAsInner)]
 pub enum SExpression {
@@ -55,19 +76,8 @@ impl SExpression {
         Ok(self.try_into::<Named<D>>()?.0)
     }
 
-    pub fn get(&self, path: &str) -> Option<&SExpression> {
-        let parts = path.split(':');
-        self.get_for_parts(parts)
-    }
-
-    pub fn get_value<T: FromStr>(&self, path: &str) -> Option<T> {
-        self.get(path).and_then(|v| v.as_value()).and_then(|v| v.parse().ok())
-    }
-
-    pub fn get_num_value<T: Num>(&self, path: &str) -> Option<T> {
-        self.get(path)
-            .and_then(|v| v.as_value())
-            .and_then(|v| parse_int::parse(v).ok())
+    pub fn get<'a, P: SPath<'a>>(&self, path: P) -> Option<&SExpression> {
+        self.get_for_parts(path.path())
     }
 
     fn get_for_parts<'a, I>(&self, parts: I) -> Option<&SExpression>
@@ -511,7 +521,7 @@ mod tests {
         let decoded = encoded.parse::<SExpression>().unwrap();
         assert_eq!(decoded.object_name(), Some("say 'hi'"));
         assert_eq!(
-            decoded.get("say 'hi':a"),
+            decoded.get(["say 'hi'", "a"]),
             Some(&SExpression::Value("CN='gw', O=x".to_owned()))
         );
 
