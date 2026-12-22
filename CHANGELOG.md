@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - IKEv2: disconnecting from the GUI or `snxctl` did not delete the IKE SA on the gateway.
+- IKEv1: fall back to TCPT when the gateway's fragmented main mode reply is lost (#297).
 
 ## [6.9.0] - 2026-12-19
 
