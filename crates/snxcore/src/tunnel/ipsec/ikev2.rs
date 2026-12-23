@@ -769,6 +769,7 @@ impl TunnelConnector for Ikev2TunnelConnector {
 
         if let Err(ref e) = result {
             warn!("Create tunnel failed: {}", e);
+            let _ = self.delete_session().await;
         }
 
         result
