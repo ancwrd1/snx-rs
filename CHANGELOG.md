@@ -7,10 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The minimum supported Rust version is 1.97.
+
 ### Fixed
 
 - IKEv2: disconnecting from the GUI or `snxctl` did not delete the IKE SA on the gateway.
 - IKEv1: fall back to TCPT when the gateway's fragmented main mode reply is lost (#297).
+
+### Security
+
+- IPsec: a malformed EAP request (IKEv2) or delete payload (IKEv1) from the gateway crashed the service.
+- IKEv1: the IPsec keys are no longer written to the log at the `trace` level.
+- The session cookies, passwords, other authentication answers and enrolled certificates are no longer written to the log.
+- IPsec: the userspace tunnel drops replayed ESP packets.
 
 ## [6.9.0] - 2026-12-19
 

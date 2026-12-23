@@ -71,7 +71,7 @@ impl SslTunnelConnector {
             }
         };
 
-        debug!("Authentication OK, session id: {session_id}");
+        debug!("Authentication OK");
 
         let session = Arc::new(TunnelSession {
             session_id,

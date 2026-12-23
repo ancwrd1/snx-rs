@@ -214,6 +214,7 @@ pub enum EncryptionAlgorithm {
     Aes128Gcm(IcvLength),
     Aes192Gcm(IcvLength),
     Aes256Gcm(IcvLength),
+    Other,
 }
 
 impl fmt::Display for EncryptionAlgorithm {
@@ -226,6 +227,7 @@ impl fmt::Display for EncryptionAlgorithm {
             EncryptionAlgorithm::Aes128Gcm(_) => f.write_str("AES-128-GCM"),
             EncryptionAlgorithm::Aes192Gcm(_) => f.write_str("AES-192-GCM"),
             EncryptionAlgorithm::Aes256Gcm(_) => f.write_str("AES-256-GCM"),
+            EncryptionAlgorithm::Other => f.write_str("?"),
         }
     }
 }
@@ -240,6 +242,7 @@ impl From<CipherType> for EncryptionAlgorithm {
             CipherType::Aes128Gcm(length) => Self::Aes128Gcm(length),
             CipherType::Aes192Gcm(length) => Self::Aes192Gcm(length),
             CipherType::Aes256Gcm(length) => Self::Aes256Gcm(length),
+            _ => Self::Other,
         }
     }
 }
@@ -252,6 +255,7 @@ pub enum AuthenticationAlgorithm {
     HmacSha256,
     HmacSha384,
     HmacSha512,
+    Other,
 }
 
 impl fmt::Display for AuthenticationAlgorithm {
@@ -262,6 +266,7 @@ impl fmt::Display for AuthenticationAlgorithm {
             AuthenticationAlgorithm::HmacSha256 => f.write_str("HMAC-SHA256"),
             AuthenticationAlgorithm::HmacSha384 => f.write_str("HMAC-SHA384"),
             AuthenticationAlgorithm::HmacSha512 => f.write_str("HMAC-SHA512"),
+            AuthenticationAlgorithm::Other => f.write_str("?"),
         }
     }
 }
@@ -274,6 +279,7 @@ impl From<DigestType> for AuthenticationAlgorithm {
             DigestType::Sha256 => Self::HmacSha256,
             DigestType::Sha384 => Self::HmacSha384,
             DigestType::Sha512 => Self::HmacSha512,
+            _ => Self::Other,
         }
     }
 }

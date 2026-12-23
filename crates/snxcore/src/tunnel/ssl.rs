@@ -35,7 +35,7 @@ use crate::{
     platform::{
         DeviceConfig, NetworkInterface, Platform, PlatformAccess, ResolverConfig, RoutingConfig, RoutingConfigurator,
     },
-    sexpr::NamedObject,
+    sexpr::{NamedObject, SExpression},
     tunnel::{
         GatewayConnector, TunnelCommand, TunnelEvent, VpnTunnel, device::TunDevice, ssl::keepalive::KeepaliveRunner,
     },
@@ -189,7 +189,7 @@ impl SslTunnel {
 
     async fn client_hello(&mut self) -> anyhow::Result<HelloReply> {
         let req = self.new_hello_request(false);
-        trace!("Hello request: {:?}", req);
+        trace!("Hello request: {}", SExpression::from_named(&req)?.redacted());
         self.send(SlimPacketType::control(&req)?).await?;
 
         let receiver = self.receiver.as_mut().unwrap();
@@ -198,7 +198,7 @@ impl SslTunnel {
 
         let reply = match reply {
             SlimPacketType::Control(expr) => {
-                trace!("Hello reply: {:?}", expr);
+                trace!("Hello reply: {}", expr.redacted());
                 if expr.object_name() == Some(DisconnectRequest::NAME) {
                     anyhow::bail!(tr!("error-tunnel-disconnected", message = expr));
                 }
@@ -346,7 +346,7 @@ impl VpnTunnel for SslTunnel {
         mut command_receiver: tokio::sync::mpsc::Receiver<TunnelCommand>,
         event_sender: tokio::sync::mpsc::Sender<TunnelEvent>,
     ) -> anyhow::Result<()> {
-        debug!("Running SSL tunnel for session {}", self.session.session_id);
+        debug!("Running SSL tunnel");
 
         let reply = self.client_hello().await?;
         trace!("Hello reply: {:?}", reply);
@@ -406,7 +406,7 @@ impl VpnTunnel for SslTunnel {
                         keepalive_counter.store(0, Ordering::SeqCst);
                     }
                     SlimPacketType::Control(sexpr) => {
-                        debug!("Control packet received: {}", sexpr);
+                        debug!("Control packet received: {}", sexpr.redacted());
                     }
                     SlimPacketType::Data(data) => {
                         tun_sender.send(&data).await?;

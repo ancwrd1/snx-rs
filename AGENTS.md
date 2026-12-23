@@ -107,7 +107,7 @@ parsing) belongs in `tunnel/ipsec/auth.rs`, not duplicated into the two connecto
 
 ## Build & verify commands
 
-Minimum supported Rust: **1.88**. Workspace edition is 2024.
+Minimum supported Rust: **1.97**. Workspace edition is 2024.
 
 ```bash
 # Debug build (whole workspace)
@@ -160,7 +160,7 @@ Defined on `snx-rs-gui`:
 
 * `rustfmt.toml` sets `max_width = 120`. Run `cargo fmt` before committing.
 * Prefer safe wrapper crates (`nix`, `rtnetlink`, `xfrmnetlink`, `tun`, etc.) over raw FFI. The only places `unsafe` is expected are `crates/snxcore/src/platform/windows/` (Win32 FFI) and `crates/snxcore/src/platform/macos/` (macOS system APIs); both opt in via `#![allow(unsafe_code)]`. Do not introduce `unsafe` outside those modules without discussing with maintainers.
-* Errors flow through `anyhow::Result` at app boundaries; library code also uses `anyhow` (there is no custom error type at present).
+* Errors flow through `anyhow::Result` at app boundaries; library code also uses `anyhow` (there is no custom error type at present). `isakmp` has its own: decide by its `ErrorKind`, through `ipsec::ike_error_kind`, as the I/O error or timeout behind it is not in the `anyhow` chain.
 * Async runtime is `tokio` (multi-thread). Prefer `tokio::spawn` + channels over ad-hoc threading.
 * Secrets go through `secrecy::SecretString` / `ExposeSecret`. Do not log, format, or embed passwords / tokens into error strings.
 * Logging uses `tracing` + `tracing-subscriber`. Respect the `log-level` config option. `trace` level is documented as sensitive — do not downgrade that warning.
@@ -212,7 +212,7 @@ The GUI (`snx-rs-gui`) always runs unprivileged and talks to a `command`-mode `s
 * **Don't introduce `unsafe` outside `platform/windows/` or `platform/macos/`.** Those are the only modules that opt into `unsafe` (Win32 FFI and macOS system APIs respectively). Everywhere else, use safe wrappers.
 * **Don't add backwards-compat shims** for config flags that were renamed (e.g. `no-keychain` → `keychain` was flipped deliberately in 5.3.0). If you're changing a flag, change it cleanly and document in `CHANGELOG.md`.
 * **Don't bypass `secrecy`.** Passwords, IKE keys, tokens, and cert passwords must stay inside `SecretString` until the exact point of use.
-* **Don't forget MSRV.** Edition 2024 features are fine; `rustc 1.88+` features are fine; anything newer is not.
+* **Don't forget MSRV.** Edition 2024 features are fine; `rustc 1.97+` features are fine; anything newer is not.
 * **Don't duplicate login logic across the IKE versions.** Shared pieces live in `tunnel/ipsec/auth.rs`; a change to the auth blob or the challenge format must serve both connectors.
 
 ## Git / PR hygiene

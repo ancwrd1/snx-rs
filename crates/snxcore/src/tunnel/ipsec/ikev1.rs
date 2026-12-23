@@ -11,6 +11,7 @@ use bytes::{Buf, Bytes};
 use i18n::tr;
 use ipnet::Ipv4Net;
 use isakmp::{
+    ErrorKind,
     ikev1::{
         message::Ikev1Message,
         model::{ConfigAttributeType, EspAttributeType, ExchangeType, IdentityRequest, PayloadType},
@@ -23,7 +24,7 @@ use isakmp::{
     transport::{IsakmpTransport, TcptDataType, TcptTransport},
 };
 use jiff::Timestamp;
-use tokio::{net::UdpSocket, sync::mpsc::Sender, time::error::Elapsed};
+use tokio::{net::UdpSocket, sync::mpsc::Sender};
 use tracing::{debug, info, trace, warn};
 
 use crate::{
@@ -37,7 +38,7 @@ use crate::{
     tunnel::{
         GatewayConnector, TunnelCommand, TunnelConnector, TunnelEvent, VpnTunnel,
         ipsec::{
-            DEFAULT_ESP_LIFETIME, ESP_LIFETIME_LEEWAY, SessionStore, auth,
+            DEFAULT_ESP_LIFETIME, ESP_LIFETIME_LEEWAY, SessionStore, auth, ike_error_kind,
             imp::{native::NativeIPsecTunnel, tcpt::TcptIPsecTunnel, udp::UdpIPsecTunnel},
             natt::{IkeSocket, NattProber},
         },
@@ -400,7 +401,7 @@ impl Ikev1TunnelConnector {
     async fn do_esp_proposal(&mut self) -> anyhow::Result<()> {
         let attributes = self
             .service
-            .do_esp_proposal(self.ipsec_session.address, DEFAULT_ESP_LIFETIME)
+            .propose_esp(self.ipsec_session.address, DEFAULT_ESP_LIFETIME)
             .await?;
 
         self.apply_esp_attributes(&attributes)
@@ -479,8 +480,9 @@ impl Ikev1TunnelConnector {
 
         let result = self
             .service
-            .respond_esp_proposal(msg)
+            .accept_esp(msg)
             .await
+            .map_err(Into::into)
             .and_then(|attributes| self.apply_esp_attributes(&attributes));
 
         match result {
@@ -574,7 +576,7 @@ impl Ikev1TunnelConnector {
     }
 
     async fn delete_sa(&mut self) -> anyhow::Result<()> {
-        self.service.delete_sa().await
+        Ok(self.service.delete_sa().await?)
     }
 
     fn save_ike_session(&mut self) -> anyhow::Result<()> {
@@ -587,7 +589,7 @@ impl Ikev1TunnelConnector {
             domains: self.ipsec_session.domains.clone(),
         };
 
-        let data = self.service.session().save(&office_mode)?;
+        let data = self.service.session().save(Some(&office_mode))?;
 
         let _ = self.store(self.ike_socket.is_none()).delete();
         self.store(self.ike_socket.is_some()).save(&data)
@@ -613,15 +615,19 @@ impl Ikev1TunnelConnector {
             Err(e) => return Err(e),
         };
 
-        let office_mode = self.service.session().load(&data)?;
+        let office_mode = self
+            .service
+            .session()
+            .load(&data)?
+            .filter(|office_mode| !office_mode.ccc_session.is_empty())
+            .context("Empty CCC session!")?;
 
-        debug!("Loaded IKE session: {:?}", office_mode);
+        debug!(
+            "Loaded IKE session of {}, address {}",
+            office_mode.username, office_mode.ip_address
+        );
 
-        if !office_mode.ccc_session.is_empty() {
-            Ok(office_mode)
-        } else {
-            Err(anyhow::anyhow!("Empty CCC session!"))
-        }
+        Ok(office_mode)
     }
 
     async fn do_restore_session(&mut self) -> anyhow::Result<Arc<TunnelSession>> {
@@ -728,8 +734,8 @@ impl Ikev1TunnelConnector {
     /// Main mode up to the gateway's first authentication step.
     async fn do_phase1(&mut self) -> anyhow::Result<(Option<AttributesPayload>, u32)> {
         let my_address = Platform::get().new_network_interface().get_default_ipv4().await?;
-        self.service.do_sa_proposal(self.params.ike_lifetime).await?;
-        self.service.do_key_exchange(my_address, self.gateway_address).await?;
+        self.service.propose_sa(self.params.ike_lifetime).await?;
+        self.service.exchange_keys(my_address, self.gateway_address).await?;
 
         self.ipsec_session.ike_lifetime = self.service.session().lifetime();
         self.ipsec_session.ike_timestamp =
@@ -766,9 +772,12 @@ impl Ikev1TunnelConnector {
         };
 
         self.service
-            .do_identity_protection(identity_request)
+            .exchange_identities(identity_request)
             .await
-            .map_err(|e| if e.is::<Elapsed>() { IdentityTimeout.into() } else { e })
+            .map_err(|e| match e.kind() {
+                ErrorKind::Timeout => IdentityTimeout.into(),
+                _ => e.into(),
+            })
     }
 
     /// Phase 1 over UDP, which the NAT-T probe found open, times out on a path that drops IP fragments:
@@ -776,7 +785,7 @@ impl Ikev1TunnelConnector {
     async fn do_phase1_with_fallback(&mut self) -> anyhow::Result<(Option<AttributesPayload>, u32)> {
         match self.do_phase1().await {
             Err(e)
-                if (e.is::<Elapsed>() || e.is::<IdentityTimeout>())
+                if (ike_error_kind(&e) == Some(ErrorKind::Timeout) || e.is::<IdentityTimeout>())
                     && self.ike_socket.is_some()
                     && self.params.transport_type == TransportType::AutoDetect =>
             {

@@ -282,7 +282,7 @@ impl CccGatewayConnector {
 
         let client = builder.build()?;
 
-        trace!("Request to server: {}", expr);
+        trace!("Request to server: {}", expr.redacted());
 
         let req = client
             .post(format!("https://{}{}", self.params.server_name, path))
@@ -295,9 +295,11 @@ impl CccGatewayConnector {
             .text()
             .await?;
 
-        trace!("Reply from server: {}", reply);
+        let reply = reply.parse::<SExpression>()?;
 
-        reply.parse::<SExpression>()
+        trace!("Reply from server: {}", reply.redacted());
+
+        Ok(reply)
     }
 
     async fn send_ccc_request<T: DeserializeOwned>(

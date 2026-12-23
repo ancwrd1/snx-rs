@@ -223,10 +223,7 @@ impl TunIPsecTunnel {
         mut command_receiver: tokio::sync::mpsc::Receiver<TunnelCommand>,
         event_sender: tokio::sync::mpsc::Sender<TunnelEvent>,
     ) -> anyhow::Result<()> {
-        debug!(
-            "Running IPsec ({}) tunnel for session {}",
-            self.esp_transport, self.session.session_id,
-        );
+        debug!("Running IPsec ({}) tunnel", self.esp_transport);
 
         let name_hint = self
             .params

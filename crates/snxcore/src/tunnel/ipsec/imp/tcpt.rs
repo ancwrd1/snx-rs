@@ -36,7 +36,7 @@ where
     let channel = async move {
         let (mut sink, stream) = framed.split();
 
-        let mut rx = rx_out.map(Ok::<_, anyhow::Error>);
+        let mut rx = rx_out.map(Ok::<_, isakmp::Error>);
         let to_wire = sink.send_all(&mut rx);
 
         let mut tx = tx_in.sink_map_err(anyhow::Error::from);

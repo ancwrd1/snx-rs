@@ -9,7 +9,9 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use i18n::tr;
 use isakmp::{
+    ErrorKind,
     ikev2::{
+        config::Ikev2Config,
         message::Ikev2Message,
         model::EapType,
         payload::TrafficSelector,
@@ -34,7 +36,7 @@ use crate::{
     tunnel::{
         GatewayConnector, TunnelCommand, TunnelConnector, TunnelEvent, VpnTunnel,
         ipsec::{
-            DEFAULT_ESP_LIFETIME, ESP_LIFETIME_LEEWAY, SessionStore, auth,
+            DEFAULT_ESP_LIFETIME, ESP_LIFETIME_LEEWAY, SessionStore, auth, ike_error_kind,
             imp::{native::NativeIPsecTunnel, tcpt::TcptIPsecTunnel, udp::UdpIPsecTunnel},
             natt::{IkeSocket, NattProber},
         },
@@ -47,15 +49,13 @@ use crate::{
 const PEER_REQUEST_POLL: Duration = Duration::from_millis(200);
 
 fn is_transport_failure(error: &anyhow::Error) -> bool {
-    error
-        .chain()
-        .any(|e| e.is::<tokio::time::error::Elapsed>() || e.is::<std::io::Error>())
+    matches!(ike_error_kind(error), Some(ErrorKind::Timeout | ErrorKind::Io))
 }
 
 fn identity_timeout(error: anyhow::Error) -> anyhow::Error {
-    match error.downcast_ref::<tokio::time::error::Elapsed>() {
-        Some(_) => anyhow!(tr!("error-identity-timeout")),
-        None => error,
+    match ike_error_kind(&error) {
+        Some(ErrorKind::Timeout) => anyhow!(tr!("error-identity-timeout")),
+        _ => error,
     }
 }
 
@@ -172,7 +172,7 @@ impl Ikev2TunnelConnector {
                 }
             };
 
-        let service = Ikev2Service::new(transport, session.clone())?;
+        let service = Ikev2Service::new(transport, session.clone(), Ikev2Config::check_point())?;
 
         Ok((service, session, ike_socket))
     }
@@ -210,7 +210,7 @@ impl Ikev2TunnelConnector {
 
         let sa_init = self
             .service
-            .do_sa_init(SocketAddrV4::new(my_address, 0), self.gateway_address)
+            .init_ike_sa(SocketAddrV4::new(my_address, 0), self.gateway_address)
             .await?;
 
         debug!(
@@ -244,7 +244,7 @@ impl Ikev2TunnelConnector {
 
         let step = self
             .service
-            .do_auth(Ikev2AuthRequest {
+            .authenticate(Ikev2AuthRequest {
                 username,
                 auth_blob: auth_blob.to_string(),
                 machine_name,
@@ -265,7 +265,7 @@ impl Ikev2TunnelConnector {
                     debug!("Answering the EAP identity request");
                     step = self
                         .service
-                        .step(Bytes::from(self.username.clone().into_bytes()))
+                        .answer_challenge(Bytes::from(self.username.clone().into_bytes()))
                         .await?;
                 }
                 Ikev2Step::NeedsChallenge(prompt) => break self.new_challenge(&prompt),
@@ -320,11 +320,10 @@ impl Ikev2TunnelConnector {
             .unwrap_or_else(|| self.params.user_name.clone());
         debug!("Authenticated username: {}", username);
 
-        let office_mode = result.office_mode;
-
-        if office_mode.ccc_session.is_empty() {
-            anyhow::bail!(tr!("error-no-om-session"));
-        }
+        let office_mode = result
+            .office_mode
+            .filter(|office_mode| !office_mode.ccc_session.is_empty())
+            .with_context(|| tr!("error-no-om-session"))?;
 
         self.ccc_session = office_mode.ccc_session.into();
         self.username = username;
@@ -461,7 +460,7 @@ impl Ikev2TunnelConnector {
                     info!("Gateway deleted the SA, disconnecting tunnel");
                     return self.terminate_tunnel(false).await;
                 }
-                PeerRequest::Other => {}
+                _ => {}
             }
         }
         Ok(())
@@ -559,17 +558,22 @@ impl Ikev2TunnelConnector {
             domains: self.ipsec_session.domains.clone(),
         };
 
-        let data = self.service.save_session(&office_mode)?;
+        let data = self.service.save_session(Some(&office_mode))?;
 
         self.store().save(&data)
     }
 
     async fn do_restore_session(&mut self, data: &[u8]) -> anyhow::Result<Arc<TunnelSession>> {
-        let office_mode = self.service.load_session(data)?;
+        let office_mode = self
+            .service
+            .load_session(data)?
+            .filter(|office_mode| !office_mode.ccc_session.is_empty())
+            .context("Empty CCC session!")?;
 
-        anyhow::ensure!(!office_mode.ccc_session.is_empty(), "Empty CCC session!");
-
-        debug!("Loaded IKE session: {:?}", office_mode);
+        debug!(
+            "Loaded IKE session of {}, address {}",
+            office_mode.username, office_mode.ip_address
+        );
 
         self.ccc_session = office_mode.ccc_session.into();
         self.username = office_mode.username;
@@ -729,7 +733,7 @@ impl TunnelConnector for Ikev2TunnelConnector {
 
         let step = self
             .service
-            .step(Bytes::copy_from_slice(user_input.trim().as_bytes()))
+            .answer_challenge(Bytes::copy_from_slice(user_input.trim().as_bytes()))
             .await?;
 
         self.process_step(step).await
@@ -837,22 +841,22 @@ mod tests {
         let error = tokio::time::timeout(Duration::ZERO, future::pending::<()>())
             .await
             .unwrap_err();
-        anyhow::Error::new(error)
+        isakmp::Error::from(error).into()
     }
 
     #[tokio::test]
     async fn transport_failures_are_told_apart_from_refusals() {
         assert!(is_transport_failure(&elapsed().await));
         assert!(is_transport_failure(&elapsed().await.context("IKE_SA_INIT")));
-        assert!(is_transport_failure(&anyhow::Error::new(io::Error::from(
-            io::ErrorKind::ConnectionRefused
-        ))));
+        assert!(is_transport_failure(
+            &isakmp::Error::from(io::Error::from(io::ErrorKind::ConnectionRefused)).into()
+        ));
 
         // a gateway that answered and refused is not a transport problem:
         // retrying over TCPT would only be refused again
-        assert!(!is_transport_failure(&anyhow!(
-            "IKE_AUTH rejected: AuthenticationFailed"
-        )));
+        assert!(!is_transport_failure(
+            &isakmp::Error::new(ErrorKind::Authentication, "IKE_AUTH rejected: AuthenticationFailed").into()
+        ));
     }
 
     #[tokio::test]
@@ -862,7 +866,7 @@ mod tests {
             tr!("error-identity-timeout")
         );
         assert_eq!(
-            identity_timeout(anyhow!("INVALID_SYNTAX")).to_string(),
+            identity_timeout(isakmp::Error::new(ErrorKind::Rejected, "INVALID_SYNTAX").into()).to_string(),
             "INVALID_SYNTAX"
         );
     }

@@ -19,6 +19,20 @@ pub use named::{Named, NamedObject};
 /// Lets an `SExpression` be a field of a deserialized type. Object names reach the visitor as enum variant names.
 const RAW_MARKER: &str = "$snxcore::sexpr::SExpression";
 
+/// Fields kept out of the log: passwords, whose obfuscation is trivial to undo, and whatever lets its holder take over
+/// a session. `active_key` is the cookie of an SSL tunnel, `binary` a PKCS#12 file with the private key.
+const SECRET_FIELDS: &[&str] = &[
+    "session_id",
+    "auth_session_id",
+    "old_session_id",
+    "active_key",
+    "cookie",
+    "password",
+    "user_input",
+    "regkey",
+    "binary",
+];
+
 type RulePairs<'a> = Pairs<'a, Rule>;
 
 #[derive(Parser)]
@@ -58,6 +72,26 @@ pub enum SExpression {
 impl SExpression {
     pub fn object_name(&self) -> Option<&str> {
         self.as_object().and_then(|(n, _)| n.as_deref())
+    }
+
+    /// A copy for the log, without the session cookies.
+    pub fn redacted(&self) -> Self {
+        match self {
+            SExpression::Object(name, fields) => {
+                let fields = fields.iter().map(|(key, value)| {
+                    let value = match value {
+                        SExpression::Value(_) if SECRET_FIELDS.contains(&key.as_str()) => {
+                            SExpression::Value("****".to_owned())
+                        }
+                        other => other.redacted(),
+                    };
+                    (key.clone(), value)
+                });
+                SExpression::Object(name.clone(), fields.collect())
+            }
+            SExpression::Array(items) => SExpression::Array(items.iter().map(Self::redacted).collect()),
+            other => other.clone(),
+        }
     }
 
     pub fn from_value<T: Serialize + ?Sized>(value: &T) -> anyhow::Result<Self> {
@@ -306,9 +340,81 @@ mod tests {
     use serde::Deserialize;
 
     use crate::model::proto::{
-        AuthResponse, CccClientRequest, CccServerResponse, ClientHello, ClientSettingsResponse, HelloReply,
-        NetworkRange, RequestData, RequestHeader, SignOutRequest,
+        AuthRequest, AuthResponse, CccClientRequest, CccServerResponse, CertEnrollmentRequest, CertRenewalRequest,
+        ClientHello, ClientSettingsResponse, HelloReply, MultiChallengeRequest, NetworkRange, RequestData,
+        RequestHeader, SignOutRequest,
     };
+
+    #[test]
+    fn test_session_cookies_are_redacted() {
+        let expr = "(CCCserverResponse :ResponseHeader (:id (2) :session_id (secret)) \
+            :ResponseData (:active_key (secret) :authn_status (done) :list (: (:cookie (secret)))))"
+            .parse::<SExpression>()
+            .unwrap();
+        let redacted = expr.redacted();
+
+        assert!(!redacted.to_string().contains("secret"));
+        assert_eq!(
+            redacted.get("CCCserverResponse:ResponseData:authn_status"),
+            Some(&SExpression::Value("done".to_owned()))
+        );
+        assert!(expr.to_string().contains("secret"));
+    }
+
+    #[test]
+    fn test_passwords_are_redacted() {
+        let requests = [
+            RequestData::Auth(AuthRequest {
+                password: Some("secret".into()),
+                ..Default::default()
+            }),
+            RequestData::MultiChallenge(MultiChallengeRequest {
+                user_input: "secret".into(),
+                ..Default::default()
+            }),
+            RequestData::CertEnrollment(CertEnrollmentRequest {
+                regkey: "secret".into(),
+                password: "secret".into(),
+                ..Default::default()
+            }),
+            RequestData::CertRenewal(CertRenewalRequest {
+                password: "secret".into(),
+                ..Default::default()
+            }),
+        ];
+        let obfuscated = crate::util::snx_obfuscate("secret");
+
+        for data in requests {
+            let expr = SExpression::from_named(&CccClientRequest {
+                header: RequestHeader::default(),
+                data,
+            })
+            .unwrap();
+
+            assert!(expr.to_string().contains(&obfuscated));
+            assert!(!expr.redacted().to_string().contains(&obfuscated));
+        }
+    }
+
+    #[test]
+    fn test_certificate_data_is_redacted() {
+        let request = SExpression::from_named(&CccClientRequest {
+            header: RequestHeader::default(),
+            data: RequestData::CertRenewal(CertRenewalRequest {
+                binary: "0a0b0c".to_owned(),
+                ..Default::default()
+            }),
+        })
+        .unwrap();
+        let reply = "(CCCserverResponse :ResponseData (:error_code (0) :binary (0a0b0c)))"
+            .parse::<SExpression>()
+            .unwrap();
+
+        for expr in [request, reply] {
+            assert!(expr.to_string().contains("0a0b0c"));
+            assert!(!expr.redacted().to_string().contains("0a0b0c"));
+        }
+    }
 
     #[test]
     fn test_parse_client_hello() {

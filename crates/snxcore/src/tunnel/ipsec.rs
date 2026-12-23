@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use anyhow::Context;
+use isakmp::ErrorKind;
 use tracing::debug;
 use uuid::Uuid;
 
@@ -13,6 +14,14 @@ pub(crate) const DEFAULT_ESP_LIFETIME: Duration = Duration::from_secs(3600);
 
 /// Rekeying starts this far before the lifetime runs out
 pub(crate) const ESP_LIFETIME_LEEWAY: Duration = Duration::from_secs(60);
+
+/// The kind of the `isakmp` error behind `error`. The I/O error or timeout it was made of is not in the chain.
+pub(crate) fn ike_error_kind(error: &anyhow::Error) -> Option<ErrorKind> {
+    error
+        .chain()
+        .find_map(|e| e.downcast_ref::<isakmp::Error>())
+        .map(isakmp::Error::kind)
+}
 
 pub mod auth;
 pub mod ikev1;
