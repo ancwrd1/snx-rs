@@ -47,7 +47,7 @@ zbus = { version = "6", default-features = false, features = ["tokio"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 nix = "0.32"
-tray-icon = "0.28"
+tray-icon = "0.29"
 objc2-foundation = { version = "0.3", features = [
     "NSString",
     "NSBundle",
@@ -83,7 +83,7 @@ objc2-web-kit = { version = "0.3", optional = true, features = [
 ] }
 
 [target.'cfg(windows)'.dependencies]
-tray-icon = "0.28"
+tray-icon = "0.29"
 windows = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
@@ -94,7 +94,7 @@ windows = { version = "0.101", features = [
     "Win32_UI_HiDpi",
     "Win32_UI_WindowsAndMessaging",
 ] }
-tauri-winrt-notification = "0.8"
+tauri-winrt-notification = "0.9"
 webview2-com = { version = "0.39", optional = true }
 webview2-windows = { package = "windows", version = "0.62", features = ["Win32_Foundation"], optional = true }
 winreg = "0.56"
