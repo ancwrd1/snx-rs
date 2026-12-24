@@ -18,7 +18,7 @@ use snxcore::{
     tunnel::{TunnelConnectorFactory, connector::CheckPointConnectorFactory},
 };
 use tracing::level_filters::LevelFilter;
-use tracing_subscriber::fmt::time::ChronoLocal;
+use tracing_subscriber::fmt::time::LocalTime;
 
 const REKEY_STATE_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -141,7 +141,7 @@ async fn main() -> anyhow::Result<()> {
     };
 
     let subscriber = tracing_subscriber::fmt()
-        .with_timer(ChronoLocal::rfc_3339())
+        .with_timer(LocalTime::rfc_3339())
         .with_max_level(
             tunnel_params
                 .log_level
