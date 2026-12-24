@@ -3,7 +3,7 @@ use std::sync::Arc;
 use anyhow::anyhow;
 use ksni::{
     Handle, Icon, MenuItem, TrayMethods,
-    menu::{StandardItem, SubMenu},
+    menu::{StandardItem, Submenu},
 };
 use snxcore::{
     model::{
@@ -205,20 +205,20 @@ impl ksni::Tray for KsniTray {
             if profiles.len() < 2 {
                 items.push(MenuItem::Standard(StandardItem {
                     label: crate::tr!("tray-menu-connect").to_string(),
-                    activate: Box::new(|tray: &mut KsniTray| {
+                    activate: Box::new(|tray: &mut KsniTray, _token: Option<String>| {
                         tray.send_tray_event(TrayEvent::Connect(DEFAULT_PROFILE_UUID))
                     }),
                     ..Default::default()
                 }));
             } else {
-                items.push(MenuItem::SubMenu(SubMenu {
+                items.push(MenuItem::Submenu(Submenu {
                     label: crate::tr!("tray-menu-connect").to_string(),
                     submenu: profiles
                         .into_iter()
                         .map(|profile| {
                             MenuItem::Standard(StandardItem {
                                 label: profile.profile_name.clone(),
-                                activate: Box::new(move |tray: &mut KsniTray| {
+                                activate: Box::new(move |tray: &mut KsniTray, _token: Option<String>| {
                                     tray.send_tray_event(TrayEvent::Connect(profile.profile_id))
                                 }),
                                 ..Default::default()
@@ -231,7 +231,9 @@ impl ksni::Tray for KsniTray {
         } else if self.status.is_ok() {
             items.push(MenuItem::Standard(StandardItem {
                 label: crate::tr!("tray-menu-disconnect").to_string(),
-                activate: Box::new(|tray: &mut KsniTray| tray.send_tray_event(TrayEvent::Disconnect)),
+                activate: Box::new(|tray: &mut KsniTray, _token: Option<String>| {
+                    tray.send_tray_event(TrayEvent::Disconnect)
+                }),
                 ..Default::default()
             }));
         }
@@ -239,22 +241,28 @@ impl ksni::Tray for KsniTray {
         items.extend([
             MenuItem::Standard(StandardItem {
                 label: crate::tr!("tray-menu-status").to_string(),
-                activate: Box::new(|tray: &mut KsniTray| tray.send_tray_event(TrayEvent::Status)),
+                activate: Box::new(|tray: &mut KsniTray, _token: Option<String>| {
+                    tray.send_tray_event(TrayEvent::Status)
+                }),
                 ..Default::default()
             }),
             MenuItem::Standard(StandardItem {
                 label: crate::tr!("tray-menu-settings").to_string(),
-                activate: Box::new(|tray: &mut KsniTray| tray.send_tray_event(TrayEvent::Settings)),
+                activate: Box::new(|tray: &mut KsniTray, _token: Option<String>| {
+                    tray.send_tray_event(TrayEvent::Settings)
+                }),
                 ..Default::default()
             }),
             MenuItem::Standard(StandardItem {
                 label: crate::tr!("tray-menu-about").to_string(),
-                activate: Box::new(|tray: &mut KsniTray| tray.send_tray_event(TrayEvent::About)),
+                activate: Box::new(|tray: &mut KsniTray, _token: Option<String>| {
+                    tray.send_tray_event(TrayEvent::About)
+                }),
                 ..Default::default()
             }),
             MenuItem::Standard(StandardItem {
                 label: crate::tr!("tray-menu-exit").to_string(),
-                activate: Box::new(|tray: &mut KsniTray| tray.send_tray_event(TrayEvent::Exit)),
+                activate: Box::new(|tray: &mut KsniTray, _token: Option<String>| tray.send_tray_event(TrayEvent::Exit)),
                 ..Default::default()
             }),
         ]);

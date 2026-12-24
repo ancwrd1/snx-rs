@@ -39,7 +39,7 @@ jiff = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 i-slint-backend-winit = { version = "1", default-features = false, features = ["wayland", "x11"] }
-ksni = "0.3"
+ksni = "0.4"
 gtk4 = { version = "0.11", features = ["v4_10"], optional = true }
 nix = "0.32"
 webkit6 = { version = "0.6", optional = true }

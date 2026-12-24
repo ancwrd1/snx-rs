@@ -43,7 +43,7 @@ async-trait = "0.1"
 rand = "0.10"
 jiff = { version = "1", features = ["serde"] }
 passterm = "2"
-enum-as-inner = "0.7"
+enum-as-inner = "1"
 num-traits = "0.2"
 byteorder = "1"
 uuid = { version = "1", features = ["v4", "v5", "serde"] }
