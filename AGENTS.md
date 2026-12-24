@@ -107,7 +107,7 @@ parsing) belongs in `tunnel/ipsec/auth.rs`, not duplicated into the two connecto
 
 ## Build & verify commands
 
-Minimum supported Rust: **1.97**. Workspace edition is 2024.
+Minimum supported Rust: **1.96**. Workspace edition is 2024.
 
 ```bash
 # Debug build (whole workspace)
@@ -212,7 +212,7 @@ The GUI (`snx-rs-gui`) always runs unprivileged and talks to a `command`-mode `s
 * **Don't introduce `unsafe` outside `platform/windows/` or `platform/macos/`.** Those are the only modules that opt into `unsafe` (Win32 FFI and macOS system APIs respectively). Everywhere else, use safe wrappers.
 * **Don't add backwards-compat shims** for config flags that were renamed (e.g. `no-keychain` → `keychain` was flipped deliberately in 5.3.0). If you're changing a flag, change it cleanly and document in `CHANGELOG.md`.
 * **Don't bypass `secrecy`.** Passwords, IKE keys, tokens, and cert passwords must stay inside `SecretString` until the exact point of use.
-* **Don't forget MSRV.** Edition 2024 features are fine; `rustc 1.97+` features are fine; anything newer is not.
+* **Don't forget MSRV.** Edition 2024 features are fine; `rustc 1.96+` features are fine; anything newer is not.
 * **Don't duplicate login logic across the IKE versions.** Shared pieces live in `tunnel/ipsec/auth.rs`; a change to the auth blob or the challenge format must serve both connectors.
 
 ## Git / PR hygiene

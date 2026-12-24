@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The minimum supported Rust version is 1.97.
+- The minimum supported Rust version is 1.96.
 
 ### Fixed
 

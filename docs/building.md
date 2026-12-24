@@ -9,7 +9,7 @@
 * Run `cargo build` to build the debug version, or `cargo build --release` to build the release version.
 * To build a version with the mobile-access feature and embedded WebKit portal login, pass the `--features=mobile-access` parameter. On Linux this needs the GTK4/WebKit6 packages listed above; macOS and Windows use the system WebView and need no extra packages.
 
-NOTE: the minimal supported Rust version is 1.97.
+NOTE: the minimal supported Rust version is 1.96.
 
 ## Static Build Recipe
 
