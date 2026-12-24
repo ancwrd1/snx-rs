@@ -15,7 +15,6 @@ workspace = true
 
 [dependencies.isakmp]
 git = "https://github.com/ancwrd1/isakmp.git"
-branch = "publish"
 features = ["ikev1", "tcpt"]
 
 [dependencies.i18n]
