@@ -519,7 +519,64 @@ impl TunnelServiceRequest {
 pub enum TunnelServiceResponse {
     Ok,
     Error(String),
+    WrongPassword(String),
     ConnectionStatus(ConnectionStatus),
+}
+
+// The gateway refused the credentials, as opposed to a network or protocol failure.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WrongPassword(pub String);
+
+impl fmt::Display for WrongPassword {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for WrongPassword {}
+
+// msg_obj IDs of a refused password. RADIUS gives the same one for a denied MFA request.
+const WRONG_PASSWORD_IDS: &[&str] = &["CPSC_RADIUS_ACCESS_DENIED"];
+
+/// A failed SSL login: the gateway names the reason in `error_id`.
+impl TryFrom<&proto::AuthResponse> for WrongPassword {
+    type Error = anyhow::Error;
+
+    fn try_from(response: &proto::AuthResponse) -> Result<Self, Self::Error> {
+        let reason = response.error_text().unwrap_or_else(|| i18n::tr!("error-auth-failed"));
+
+        match &response.error_id {
+            Some(id) if WRONG_PASSWORD_IDS.contains(&id.0.as_str()) => Ok(Self(reason)),
+            _ => Err(anyhow::anyhow!(reason)),
+        }
+    }
+}
+
+/// Reads the Message attribute of a failed IPsec login: the reason text, a NUL, then a msg_obj.
+/// Any other refusal comes back as a plain error with the reason text.
+impl TryFrom<&[u8]> for WrongPassword {
+    type Error = anyhow::Error;
+
+    fn try_from(message: &[u8]) -> Result<Self, Self::Error> {
+        let message = String::from_utf8_lossy(message);
+        let (text, msg_obj) = message.split_once('\0').unwrap_or((&message, ""));
+        let text = text.trim();
+        let reason = if text.is_empty() {
+            i18n::tr!("error-auth-failed")
+        } else {
+            text.to_owned()
+        };
+
+        let id = msg_obj
+            .parse::<proto::MsgObj>()
+            .ok()
+            .and_then(|msg| msg.factor_message().map(|f| f.id.clone()));
+
+        match id {
+            Some(id) if WRONG_PASSWORD_IDS.contains(&id.as_str()) => Ok(Self(reason)),
+            _ => Err(anyhow::anyhow!(reason)),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -573,4 +630,60 @@ fn to_local_string(timestamp: Timestamp) -> String {
 fn to_local_rfc3339(timestamp: Timestamp) -> String {
     let offset = TimeZone::system().to_offset(timestamp);
     timestamp.display_with_offset(offset).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn failure_message(text: &str) -> Vec<u8> {
+        let msg_obj = std::fs::read_to_string("tests/msg_obj/failure.txt").unwrap();
+        format!("{text}\0{msg_obj}").into_bytes()
+    }
+
+    #[test]
+    fn radius_access_denied_is_a_wrong_password() {
+        let error =
+            WrongPassword::try_from(failure_message("Access denied - wrong user name or password \n").as_slice());
+        assert_eq!(
+            error.unwrap(),
+            WrongPassword("Access denied - wrong user name or password".to_owned())
+        );
+    }
+
+    #[test]
+    fn ssl_access_denied_is_a_wrong_password() {
+        let mut response = proto::AuthResponse {
+            authn_status: "done".to_owned(),
+            is_authenticated: Some(false),
+            error_code: Some(101),
+            error_id: Some("CPSC_RADIUS_ACCESS_DENIED".to_owned().into()),
+            error_message: Some("Access denied - wrong user name or password ".to_owned().into()),
+            ..Default::default()
+        };
+        let expected = "[101 CPSC_RADIUS_ACCESS_DENIED] Access denied - wrong user name or password ";
+        assert_eq!(
+            WrongPassword::try_from(&response).unwrap(),
+            WrongPassword(expected.to_owned())
+        );
+
+        response.error_id = Some("CPSC_ACCOUNT_LOCKED".to_owned().into());
+        assert!(WrongPassword::try_from(&response).is_err());
+
+        let error = WrongPassword::try_from(&proto::AuthResponse::default()).unwrap_err();
+        assert_eq!(error.to_string(), i18n::tr!("error-auth-failed"));
+    }
+
+    #[test]
+    fn other_refusals_keep_the_reason() {
+        let message = String::from_utf8(failure_message("Account locked"))
+            .unwrap()
+            .replace("CPSC_RADIUS_ACCESS_DENIED", "CPSC_ACCOUNT_LOCKED");
+        let error = WrongPassword::try_from(message.as_bytes()).unwrap_err();
+        assert!(!error.is::<WrongPassword>());
+        assert_eq!(error.to_string(), "Account locked");
+
+        let error = WrongPassword::try_from(&b""[..]).unwrap_err();
+        assert_eq!(error.to_string(), i18n::tr!("error-auth-failed"));
+    }
 }

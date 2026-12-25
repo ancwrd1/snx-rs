@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - IKEv2: disconnecting from the GUI or `snxctl` did not delete the IKE SA on the gateway.
 - IKEv1: fall back to TCPT when the gateway's fragmented main mode reply is lost (#297).
+- With `keychain=true`, the client asks for a new password when the gateway rejects the saved one, and saves the new password after a good login.
 
 ### Security
 
