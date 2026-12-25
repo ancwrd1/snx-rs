@@ -235,6 +235,8 @@ auth-dialog-title = VPN faktor autentifikacije
 auth-dialog-message = Molimo unesite vaš faktor autentifikacije:
 auth-save-credentials = Spremi vjerodajnice
 auth-save-plain-text-warning = Lozinka će biti spremljena kao običan tekst
+auth-saved-password-rejected-title = Spremljena lozinka odbijena
+auth-saved-password-rejected = Pristupnik je odbio spremljenu lozinku - lozinka je pogrešna ili je MFA zahtjev možda odbijen. Ponovno unesite lozinku.
 
 # Status dialog
 status-dialog-title = Informacije o vezi

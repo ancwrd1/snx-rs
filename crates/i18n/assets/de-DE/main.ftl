@@ -235,6 +235,8 @@ auth-dialog-title = VPN-Authentifizierungsfaktor
 auth-dialog-message = Bitte geben Sie Ihren Authentifizierungsfaktor ein:
 auth-save-credentials = Anmeldedaten speichern
 auth-save-plain-text-warning = Das Passwort wird im Klartext gespeichert
+auth-saved-password-rejected-title = Gespeichertes Passwort abgelehnt
+auth-saved-password-rejected = Das Gateway hat das gespeicherte Passwort abgelehnt - das Passwort ist falsch, oder die MFA-Anfrage wurde möglicherweise abgelehnt. Geben Sie das Passwort erneut ein.
 
 # Status dialog
 status-dialog-title = Verbindungsinformationen

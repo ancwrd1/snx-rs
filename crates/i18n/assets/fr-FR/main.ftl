@@ -235,6 +235,8 @@ auth-dialog-title = Facteur d'authentification VPN
 auth-dialog-message = Veuillez saisir votre facteur d'authentification :
 auth-save-credentials = Enregistrer les identifiants
 auth-save-plain-text-warning = Le mot de passe sera enregistré en clair
+auth-saved-password-rejected-title = Mot de passe enregistré refusé
+auth-saved-password-rejected = La passerelle a refusé le mot de passe enregistré - le mot de passe est incorrect, ou la demande MFA a peut-être été refusée. Saisissez à nouveau le mot de passe.
 
 # Status dialog
 status-dialog-title = Informations de connexion

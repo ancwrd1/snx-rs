@@ -235,6 +235,8 @@ auth-dialog-title = Фактор аутентификации VPN
 auth-dialog-message = Пожалуйста, введите ваш фактор аутентификации:
 auth-save-credentials = Сохранить учётные данные
 auth-save-plain-text-warning = Пароль будет сохранён в открытом виде
+auth-saved-password-rejected-title = Сохранённый пароль отклонён
+auth-saved-password-rejected = Шлюз отклонил сохранённый пароль - пароль неверен, или, возможно, запрос MFA был отклонён. Введите пароль ещё раз.
 
 # Status dialog
 status-dialog-title = Информация о соединении

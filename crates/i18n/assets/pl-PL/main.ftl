@@ -271,6 +271,8 @@ auth-dialog-title = Czynnik uwierzytelniania VPN
 auth-dialog-message = Wprowadź swój czynnik uwierzytelniania:
 auth-save-credentials = Zapisz dane logowania
 auth-save-plain-text-warning = Hasło zostanie zapisane jako zwykły tekst
+auth-saved-password-rejected-title = Zapisane hasło odrzucone
+auth-saved-password-rejected = Brama odrzuciła zapisane hasło - hasło jest nieprawidłowe lub żądanie MFA mogło zostać odrzucone. Wprowadź hasło ponownie.
 
 # Status dialog
 status-dialog-title = Informacje o połączeniu
