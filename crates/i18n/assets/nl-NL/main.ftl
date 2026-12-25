@@ -271,6 +271,8 @@ auth-dialog-title = VPN-authenticatiefactor
 auth-dialog-message = Voer uw authenticatiefactor in:
 auth-save-credentials = Inloggegevens opslaan
 auth-save-plain-text-warning = Het wachtwoord wordt als platte tekst opgeslagen
+auth-saved-password-rejected-title = Opgeslagen wachtwoord geweigerd
+auth-saved-password-rejected = De gateway heeft het opgeslagen wachtwoord geweigerd - het wachtwoord is onjuist, of het MFA-verzoek is mogelijk geweigerd. Voer het wachtwoord opnieuw in.
 
 # Status dialog
 status-dialog-title = Verbindingsinformatie

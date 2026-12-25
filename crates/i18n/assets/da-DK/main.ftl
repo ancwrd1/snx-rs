@@ -271,6 +271,8 @@ auth-dialog-title = VPN-godkendelsesfaktor
 auth-dialog-message = Indtast din godkendelsesfaktor:
 auth-save-credentials = Gem loginoplysninger
 auth-save-plain-text-warning = Adgangskoden gemmes som almindelig tekst
+auth-saved-password-rejected-title = Gemt adgangskode afvist
+auth-saved-password-rejected = Gatewayen afviste den gemte adgangskode - adgangskoden er forkert, eller MFA-anmodningen blev måske afvist. Indtast adgangskoden igen.
 
 # Status dialog
 status-dialog-title = Forbindelsesinformation

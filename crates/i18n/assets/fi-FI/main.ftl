@@ -271,6 +271,8 @@ auth-dialog-title = VPN-todennustekijä
 auth-dialog-message = Syötä todennustekijäsi:
 auth-save-credentials = Tallenna kirjautumistiedot
 auth-save-plain-text-warning = Salasana tallennetaan selväkielisenä
+auth-saved-password-rejected-title = Tallennettu salasana hylättiin
+auth-saved-password-rejected = Yhdyskäytävä hylkäsi tallennetun salasanan - salasana on väärä, tai MFA-pyyntö ehkä hylättiin. Anna salasana uudelleen.
 
 # Status dialog
 status-dialog-title = Yhteystiedot

@@ -13,12 +13,13 @@ use crate::{
     browser::BrowserController,
     model::{
         ConnectionStatus, MfaChallenge, MfaType, PromptInfo, TunnelServiceRequest, TunnelServiceResponse,
-        params::{CertType, TunnelParams},
+        WrongPassword,
+        params::{CertType, NotificationLevel, TunnelParams},
     },
     otp::OtpListener,
     platform::{Keychain, Platform, PlatformAccess},
     profiles::ConnectionProfilesStore,
-    prompt::{self, CombinedInput, SecurePrompt},
+    prompt::{self, CombinedInput, NotificationCategory, SecurePrompt},
     server,
 };
 
@@ -131,6 +132,7 @@ pub struct ServiceController<B, P> {
     mfa_prompts: Vec<PromptInfo>,
     mfa_index: usize,
     password_from_keychain: SecretString,
+    skip_keychain: bool,
     entered_user_name: Option<String>,
     browser_controller: B,
     stream: Option<interprocess::local_socket::tokio::Stream>,
@@ -160,6 +162,7 @@ where
         Self {
             prompt,
             password_from_keychain: SecretString::default(),
+            skip_keychain: false,
             entered_user_name: None,
             mfa_prompts,
             mfa_index: 0,
@@ -202,6 +205,7 @@ where
                 }
             }
             TunnelServiceResponse::Error(e) => Err(anyhow!(e)),
+            TunnelServiceResponse::WrongPassword(e) => Err(WrongPassword(e).into()),
             TunnelServiceResponse::Ok => Err(anyhow!("Invalid response!")),
         }
     }
@@ -226,9 +230,34 @@ where
                 let is_password = mfa.mfa_type == MfaType::PasswordInput
                     && self.mfa_index == params.password_factor
                     && !input.secret.expose_secret().is_empty();
+                let from_keychain = is_password
+                    && params.password.expose_secret().is_empty()
+                    && input.secret.expose_secret() == self.password_from_keychain.expose_secret();
                 let entered_user_name = self.entered_user_name.clone();
 
-                let result = self.do_challenge_code(&input.secret, params.clone()).await;
+                // Checked before the next factor runs, so that a rejected OTP is not taken for a rejected password.
+                match self.do_challenge_code(&input.secret, params.clone()).await {
+                    Ok(()) => {}
+                    // Log in again with a prompt. The keychain entry stays until a good login overwrites it.
+                    Err(e) if from_keychain && e.is::<WrongPassword>() => {
+                        warn!("The gateway rejected the password from the keychain, asking for a new one");
+                        let _ = self
+                            .prompt
+                            .show_notification(
+                                &tr!("auth-saved-password-rejected-title"),
+                                &tr!("auth-saved-password-rejected"),
+                                NotificationCategory::Warning,
+                                NotificationLevel::Minimal,
+                            )
+                            .await;
+                        self.password_from_keychain = SecretString::default();
+                        self.skip_keychain = true;
+                        return Box::pin(self.do_connect(params)).await;
+                    }
+                    Err(e) => return Err(e),
+                }
+
+                let result = self.do_status(params.clone(), true).await;
                 if result.is_ok() && is_password {
                     save_credentials(&params, input, entered_user_name.as_deref()).await;
                 }
@@ -322,7 +351,9 @@ where
         self.mfa_index = 0;
         self.entered_user_name = None;
 
-        if !params.user_name.is_empty()
+        // Resets `skip_keychain` after every call
+        if !std::mem::take(&mut self.skip_keychain)
+            && !params.user_name.is_empty()
             && params.keychain
             && params.password.expose_secret().is_empty()
             && let Ok(password) = Platform::get().new_keychain().acquire_password(params.profile_id).await
@@ -355,11 +386,7 @@ where
         }
     }
 
-    async fn do_challenge_code(
-        &mut self,
-        code: &SecretString,
-        params: Arc<TunnelParams>,
-    ) -> anyhow::Result<ConnectionStatus> {
+    async fn do_challenge_code(&mut self, code: &SecretString, params: Arc<TunnelParams>) -> anyhow::Result<()> {
         let response = self
             .send_receive(
                 TunnelServiceRequest::ChallengeCode(
@@ -373,12 +400,13 @@ where
             )
             .await;
         match response {
-            Ok(TunnelServiceResponse::Ok) => self.do_status(params, true).await,
+            Ok(TunnelServiceResponse::Ok) => Ok(()),
             Ok(TunnelServiceResponse::Error(e)) => {
                 self.send_receive(TunnelServiceRequest::Disconnect, RECV_TIMEOUT)
                     .await?;
                 Err(anyhow!(e))
             }
+            Ok(TunnelServiceResponse::WrongPassword(e)) => Err(WrongPassword(e).into()),
             Ok(_) => anyhow::bail!(tr!("error-invalid-response")),
             Err(e) => Err(e),
         }

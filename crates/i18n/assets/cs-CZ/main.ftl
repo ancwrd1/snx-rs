@@ -271,6 +271,8 @@ auth-dialog-title = VPN autentizační faktor
 auth-dialog-message = Zadejte váš autentizační faktor:
 auth-save-credentials = Uložit přihlašovací údaje
 auth-save-plain-text-warning = Heslo bude uloženo jako prostý text
+auth-saved-password-rejected-title = Uložené heslo odmítnuto
+auth-saved-password-rejected = Brána odmítla uložené heslo - heslo je chybné, nebo byl možná odmítnut požadavek MFA. Zadejte heslo znovu.
 
 # Status dialog
 status-dialog-title = Informace o připojení

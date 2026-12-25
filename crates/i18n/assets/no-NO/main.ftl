@@ -271,6 +271,8 @@ auth-dialog-title = VPN-autentiseringsfaktor
 auth-dialog-message = Skriv inn din autentiseringsfaktor:
 auth-save-credentials = Lagre påloggingsinformasjon
 auth-save-plain-text-warning = Passordet lagres som ren tekst
+auth-saved-password-rejected-title = Lagret passord avvist
+auth-saved-password-rejected = Gatewayen avviste det lagrede passordet - passordet er feil, eller MFA-forespørselen ble kanskje avvist. Skriv inn passordet på nytt.
 
 # Status dialog
 status-dialog-title = Tilkoblingsinformasjon

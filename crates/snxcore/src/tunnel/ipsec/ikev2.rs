@@ -13,7 +13,7 @@ use isakmp::{
     ikev2::{
         config::Ikev2Config,
         message::Ikev2Message,
-        model::EapType,
+        model::{EapType, NotifyType},
         payload::TrafficSelector,
         service::{AuthPrompt, AuthResult, Ikev2AuthRequest, Ikev2Service, Ikev2Step, PeerRequest},
         session::Ikev2Session,
@@ -27,7 +27,7 @@ use tracing::{debug, info, trace, warn};
 
 use crate::{
     model::{
-        AuthenticatedSession, IPsecSession, MfaChallenge, MfaType, SessionState, TunnelSession,
+        AuthenticatedSession, IPsecSession, MfaChallenge, MfaType, SessionState, TunnelSession, WrongPassword,
         params::{IkeVersion, TransportType, TunnelParams},
         proto::{GatewayInformation, MsgObj},
         wrappers::SessionId,
@@ -734,7 +734,21 @@ impl TunnelConnector for Ikev2TunnelConnector {
         let step = self
             .service
             .answer_challenge(Bytes::copy_from_slice(user_input.trim().as_bytes()))
-            .await?;
+            .await
+            .map_err(|e| {
+                // A refused password comes as an EAP failure, or as AUTHENTICATION_FAILED. The same error kind
+                // also marks a bad gateway certificate, which says nothing about the password.
+                let wrong_password = e
+                    .rejection()
+                    .is_some_and(|r| r.notify_type == NotifyType::AuthenticationFailed)
+                    || (e.kind() == ErrorKind::Authentication
+                        && e.to_string().starts_with("EAP authentication failed"));
+                if wrong_password {
+                    WrongPassword(e.to_string()).into()
+                } else {
+                    anyhow::Error::from(e)
+                }
+            })?;
 
         self.process_step(step).await
     }

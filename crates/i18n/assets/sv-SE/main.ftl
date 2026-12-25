@@ -271,6 +271,8 @@ auth-dialog-title = VPN-autentiseringsfaktor
 auth-dialog-message = Ange din autentiseringsfaktor:
 auth-save-credentials = Spara inloggningsuppgifter
 auth-save-plain-text-warning = Lösenordet sparas i klartext
+auth-saved-password-rejected-title = Sparat lösenord avvisades
+auth-saved-password-rejected = Gatewayen avvisade det sparade lösenordet - lösenordet är fel, eller så nekades kanske MFA-begäran. Ange lösenordet igen.
 
 # Status dialog
 status-dialog-title = Anslutningsinformation

@@ -12,7 +12,7 @@ use tracing::{debug, warn};
 use crate::{
     model::{
         ConnectionStatus, LiveStats, SessionState, TunnelServiceRequest, TunnelServiceResponse, TunnelSession,
-        params::TunnelParams,
+        WrongPassword, params::TunnelParams,
     },
     platform::{NetworkInterface, Platform, PlatformAccess, StatsPoller},
     tunnel::{TunnelCommand, TunnelConnector, TunnelConnectorFactory, TunnelEvent, VpnTunnel},
@@ -391,7 +391,11 @@ impl<F: TunnelConnectorFactory + Send + Sync + 'static> ServerHandler<F> {
                     Err(e) => {
                         warn!("Challenge code error: {:#}", e);
                         self.state.reset();
-                        TunnelServiceResponse::Error(e.to_string())
+                        if e.is::<WrongPassword>() {
+                            TunnelServiceResponse::WrongPassword(e.to_string())
+                        } else {
+                            TunnelServiceResponse::Error(e.to_string())
+                        }
                     }
                 }
             }

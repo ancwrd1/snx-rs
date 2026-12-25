@@ -271,6 +271,8 @@ auth-dialog-title = Factor de autenticación VPN
 auth-dialog-message = Introduzca su factor de autenticación:
 auth-save-credentials = Guardar credenciales
 auth-save-plain-text-warning = La contraseña se guardará como texto sin cifrar
+auth-saved-password-rejected-title = Contraseña guardada rechazada
+auth-saved-password-rejected = La puerta de enlace rechazó la contraseña guardada - la contraseña es incorrecta o quizá se rechazó la solicitud MFA. Introduzca la contraseña de nuevo.
 
 # Status dialog
 status-dialog-title = Información de conexión

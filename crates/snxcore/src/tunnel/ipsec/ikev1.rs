@@ -29,7 +29,7 @@ use tracing::{debug, info, trace, warn};
 
 use crate::{
     model::{
-        AuthenticatedSession, IPsecSession, MfaChallenge, MfaType, SessionState, TunnelSession,
+        AuthenticatedSession, IPsecSession, MfaChallenge, MfaType, SessionState, TunnelSession, WrongPassword,
         params::{IkeVersion, TransportType, TunnelParams},
         proto::{GatewayInformation, MsgObj},
         wrappers::SessionId,
@@ -336,8 +336,10 @@ impl Ikev1TunnelConnector {
                 self.do_session_exchange(username).await
             }
             Some(status) => {
-                warn!("IPsec authentication failed, status: {}", status);
-                Err(anyhow!(tr!("error-auth-failed")))
+                let message = get_long_attribute(&id_reply, ConfigAttributeType::Message).unwrap_or_default();
+                let error = WrongPassword::try_from(message.as_ref()).map_or_else(|e| e, Into::into);
+                warn!("IPsec authentication failed, status: {}, reason: {}", status, error);
+                Err(error)
             }
             None => {
                 let attr = get_challenge_attribute_type(&id_reply);

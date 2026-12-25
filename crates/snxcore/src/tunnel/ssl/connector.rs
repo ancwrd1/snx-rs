@@ -8,7 +8,7 @@ use tracing::{debug, warn};
 
 use crate::{
     model::{
-        AuthenticatedSession, MfaChallenge, MfaType, SessionState, TunnelSession,
+        AuthenticatedSession, MfaChallenge, MfaType, SessionState, TunnelSession, WrongPassword,
         params::{CertType, TunnelParams},
         proto::{AuthResponse, LoginOption},
         wrappers::SessionId,
@@ -58,16 +58,16 @@ impl SslTunnelConnector {
             "done" => {}
             other => {
                 warn!("Authn status: {}", other);
-                anyhow::bail!(tr!("error-auth-failed"));
+                return Err(WrongPassword::try_from(&data).map_or_else(|e| e, Into::into));
             }
         }
 
         let active_key = match (data.is_authenticated, &data.active_key) {
             (Some(true), Some(key)) => key.clone(),
             _ => {
-                let msg = data.error_text().unwrap_or_else(|| tr!("error-auth-failed"));
-                warn!("{}", msg);
-                anyhow::bail!(msg);
+                let error = WrongPassword::try_from(&data).map_or_else(|e| e, Into::into);
+                warn!("{}", error);
+                return Err(error);
             }
         };
 

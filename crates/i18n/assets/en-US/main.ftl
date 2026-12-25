@@ -235,6 +235,8 @@ auth-dialog-title = VPN Authentication Factor
 auth-dialog-message = Please enter your authentication factor:
 auth-save-credentials = Save credentials
 auth-save-plain-text-warning = Password will be saved in plain text
+auth-saved-password-rejected-title = Saved password rejected
+auth-saved-password-rejected = The gateway rejected the saved password - password is wrong or maybe MFA request was denied. Enter password again.
 
 # Status dialog
 status-dialog-title = Connection information
