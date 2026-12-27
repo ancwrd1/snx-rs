@@ -8,7 +8,7 @@ use std::{
 use anyhow::Context;
 use cached::cached;
 use ipnet::{Ipv4Net, Ipv4Subnets};
-use isakmp::ikev2::{model::TrafficSelectorType, payload::TrafficSelector};
+use ipsec_ike::ikev2::{model::TrafficSelectorType, payload::TrafficSelector};
 use uuid::Uuid;
 
 use crate::{

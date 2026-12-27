@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The minimum supported Rust version is 1.96.
+- The `isakmp` git dependency is replaced by the [`ipsec-ike`](https://crates.io/crates/ipsec-ike) crate from crates.io, its new name.
 
 ### Fixed
 

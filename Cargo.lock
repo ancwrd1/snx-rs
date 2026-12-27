@@ -3319,15 +3319,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "is_terminal_polyfill"
-version = "1.70.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
-
-[[package]]
-name = "isakmp"
+name = "ipsec-ike"
 version = "0.3.0"
-source = "git+https://github.com/ancwrd1/isakmp.git#f76930876d906b1b375a4cdef7eccd2dd06ee573"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "96fcf6e716da34607e8e59656e21e23f72b0bdf6e7e32aad4d6fa9cd3bf6fd69"
 dependencies = [
  "async-trait",
  "bitflags 2.13.2",
@@ -3355,6 +3350,12 @@ dependencies = [
  "tracing",
  "windows-sys 0.101.0",
 ]
+
+[[package]]
+name = "is_terminal_polyfill"
+version = "1.70.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 
 [[package]]
 name = "itertools"
@@ -6375,7 +6376,7 @@ dependencies = [
  "i18n",
  "interprocess",
  "ipnet",
- "isakmp",
+ "ipsec-ike",
  "itertools 0.16.0",
  "jiff",
  "libc",

@@ -77,7 +77,7 @@ Out of scope:
   welcome alongside one upstream;
 * the Homebrew, AUR and NixOS packages, which are maintained by third parties.
 
-The [`isakmp`](https://github.com/ancwrd1/isakmp) crate is maintained by the same author; issues in it can be
+The [`ipsec-ike`](https://github.com/ancwrd1/ipsec-ike) crate is maintained by the same author; issues in it can be
 reported through the same channels.
 
 ## Verifying releases

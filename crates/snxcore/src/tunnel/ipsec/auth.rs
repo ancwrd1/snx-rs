@@ -11,7 +11,7 @@ use std::{
 use anyhow::Context;
 use bytes::Bytes;
 use i18n::tr;
-use isakmp::{
+use ipsec_ike::{
     certs::ClientCertificate,
     model::{Identity, IkeCertificateValidation},
 };
@@ -83,7 +83,7 @@ pub(crate) fn certificate_server_ip(
     }
 }
 
-/// The `ca-cert` files may be PEM bundles or single DER certificates; `isakmp` takes DER only.
+/// The `ca-cert` files may be PEM bundles or single DER certificates; `ipsec-ike` takes DER only.
 fn der_certificates(data: &[u8]) -> anyhow::Result<Vec<Bytes>> {
     let certs = match X509::stack_from_pem(data) {
         Ok(certs) if !certs.is_empty() => certs,

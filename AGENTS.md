@@ -63,7 +63,7 @@ Per-OS platform modules under `crates/snxcore/src/platform/`:
 * `windows/` — `firewall.rs`, `ipsec_stub.rs` (IPsec is not yet implemented on Windows), `keychain.rs` (Credential Manager), `machine_uuid.rs`, `net.rs`, `nrpt.rs` (Name Resolution Policy Table for split DNS), `resolver.rs`, `routing.rs`, `single_instance.rs`, `stats.rs`. Marked `#![allow(unsafe_code)]` because the Windows APIs require FFI.
 * `macos/` — `command_socket.rs` (filesystem-pinned local socket), `ipsec_stub.rs` (IPsec native kernel path not implemented; userspace TUN/ESP used instead), `keychain.rs` (Security.framework), `machine_uuid.rs` (gethostuuid), `net.rs` (utun device, ioctl SIOCAIFADDR/SIOCSIFMTU, interface stats via NET_RT_IFLIST2), `resolver.rs` (SCDynamicStore / SystemConfiguration split DNS), `routing.rs` (PF_ROUTE: split/full-route, utun-scoped gateway host route for keepalive/SCV, IPv6 blackhole, ip.forwarding), `single_instance.rs` (flock guard), `stats.rs`. Marked `#![allow(unsafe_code)]` because the macOS APIs require FFI. IPsec keepalive zeroes the UDP checksum with the undocumented `UDP_NOCKSUM` socket option (the gateway echoes the request's checksum) and binds the socket to utun with `IP_BOUND_IF`.
 
-The external `isakmp` crate (git dep: `https://github.com/ancwrd1/isakmp.git`) provides IKE/ISAKMP primitives used by the IPsec tunnel.
+The external `ipsec-ike` crate (<https://github.com/ancwrd1/ipsec-ike>, from crates.io) provides IKE/ISAKMP primitives used by the IPsec tunnel.
 
 ### IKE versions
 
@@ -89,18 +89,18 @@ Both connectors implement the same `TunnelConnector` trait and produce the same 
 
 Unless ESP runs over TCPT, both versions speak IKE over UDP, sharing one socket with ESP on the NAT-T port
 (`natt.rs::IkeSocket`, RFC 3948): in kernel mode XFRM decapsulates ESP on it (`UDP_ENCAP_ESPINUDP`), and in userspace
-mode the `isakmp` transport's reader hands ESP to the tunnel; each IKE message wakes the connector with
+mode the `ipsec-ike` transport's reader hands ESP to the tunnel; each IKE message wakes the connector with
 `TunnelEvent::IkeMessagePending`, and the gateway's own requests are read with the service's `poll_request`. Under
 `transport-type=auto` a login that does not get through over UDP is retried over TCPT: IKEv2 moves ESP there too, while
 IKEv1 retries on any phase 1 timeout (the SA proposal and the certificate round exceed the MTU, so a path dropping IP
 fragments stops them) and keeps ESP on UDP. With IKE over TCPT, IKEv1's ESP socket is its own: the gateway's IKEv1 requests arrive there behind the Non-ESP
 Marker and reach the connector as `TunnelEvent::RemoteControlData`.
 
-* IKEv2: when the gateway rekeys the IKE SA, `isakmp` answers it and we become
+* IKEv2: when the gateway rekeys the IKE SA, `ipsec-ike` answers it and we become
   the responder of the new SA (Initiator flag clear, Message IDs from 0); the old SA's keys are kept, selected by the
   header SPIs, until the gateway deletes it. What is still missing is initiating that rekey ourselves: the tunnel is
   torn down when the IKE SA expires without the gateway having rekeyed it. Do not paper over that in `snxcore` — the
-  fix belongs in `isakmp`.
+  fix belongs in `ipsec-ike`.
 
 Anything both versions build identically (the client `Identity`, the CCC authentication blob, the `msg_obj` challenge
 parsing) belongs in `tunnel/ipsec/auth.rs`, not duplicated into the two connectors.
@@ -160,7 +160,7 @@ Defined on `snx-rs-gui`:
 
 * `rustfmt.toml` sets `max_width = 120`. Run `cargo fmt` before committing.
 * Prefer safe wrapper crates (`nix`, `rtnetlink`, `xfrmnetlink`, `tun`, etc.) over raw FFI. The only places `unsafe` is expected are `crates/snxcore/src/platform/windows/` (Win32 FFI) and `crates/snxcore/src/platform/macos/` (macOS system APIs); both opt in via `#![allow(unsafe_code)]`. Do not introduce `unsafe` outside those modules without discussing with maintainers.
-* Errors flow through `anyhow::Result` at app boundaries; library code also uses `anyhow` (there is no custom error type at present). `isakmp` has its own: decide by its `ErrorKind`, through `ipsec::ike_error_kind`, as the I/O error or timeout behind it is not in the `anyhow` chain.
+* Errors flow through `anyhow::Result` at app boundaries; library code also uses `anyhow` (there is no custom error type at present). `ipsec-ike` has its own: decide by its `ErrorKind`, through `ipsec::ike_error_kind`, as the I/O error or timeout behind it is not in the `anyhow` chain.
 * Async runtime is `tokio` (multi-thread). Prefer `tokio::spawn` + channels over ad-hoc threading.
 * Secrets go through `secrecy::SecretString` / `ExposeSecret`. Do not log, format, or embed passwords / tokens into error strings.
 * Logging uses `tracing` + `tracing-subscriber`. Respect the `log-level` config option. `trace` level is documented as sensitive — do not downgrade that warning.
@@ -226,6 +226,6 @@ The GUI (`snx-rs-gui`) always runs unprivileged and talks to a `command`-mode `s
 ## Useful external references
 
 * Upstream repo and issue tracker: https://github.com/ancwrd1/snx-rs
-* Sister crate for ISAKMP/IKE: https://github.com/ancwrd1/isakmp
+* Sister crate for ISAKMP/IKE: https://github.com/ancwrd1/ipsec-ike
 * Slint (GUI framework): https://slint.dev
 * Fluent localization: https://projectfluent.org

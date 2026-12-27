@@ -10,7 +10,7 @@ use byteorder::{BigEndian, ReadBytesExt};
 use bytes::{Buf, Bytes};
 use i18n::tr;
 use ipnet::Ipv4Net;
-use isakmp::{
+use ipsec_ike::{
     ErrorKind,
     ikev1::{
         message::Ikev1Message,

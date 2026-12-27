@@ -8,7 +8,7 @@ use anyhow::{Context, anyhow};
 use async_trait::async_trait;
 use bytes::Bytes;
 use i18n::tr;
-use isakmp::{
+use ipsec_ike::{
     ErrorKind,
     ikev2::{
         config::Ikev2Config,
@@ -855,7 +855,7 @@ mod tests {
         let error = tokio::time::timeout(Duration::ZERO, future::pending::<()>())
             .await
             .unwrap_err();
-        isakmp::Error::from(error).into()
+        ipsec_ike::Error::from(error).into()
     }
 
     #[tokio::test]
@@ -863,13 +863,13 @@ mod tests {
         assert!(is_transport_failure(&elapsed().await));
         assert!(is_transport_failure(&elapsed().await.context("IKE_SA_INIT")));
         assert!(is_transport_failure(
-            &isakmp::Error::from(io::Error::from(io::ErrorKind::ConnectionRefused)).into()
+            &ipsec_ike::Error::from(io::Error::from(io::ErrorKind::ConnectionRefused)).into()
         ));
 
         // a gateway that answered and refused is not a transport problem:
         // retrying over TCPT would only be refused again
         assert!(!is_transport_failure(
-            &isakmp::Error::new(ErrorKind::Authentication, "IKE_AUTH rejected: AuthenticationFailed").into()
+            &ipsec_ike::Error::new(ErrorKind::Authentication, "IKE_AUTH rejected: AuthenticationFailed").into()
         ));
     }
 
@@ -880,7 +880,7 @@ mod tests {
             tr!("error-identity-timeout")
         );
         assert_eq!(
-            identity_timeout(isakmp::Error::new(ErrorKind::Rejected, "INVALID_SYNTAX").into()).to_string(),
+            identity_timeout(ipsec_ike::Error::new(ErrorKind::Rejected, "INVALID_SYNTAX").into()).to_string(),
             "INVALID_SYNTAX"
         );
     }

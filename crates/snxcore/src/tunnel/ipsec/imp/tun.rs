@@ -16,7 +16,7 @@ use futures::{
 };
 use i18n::tr;
 use ipnet::Ipv4Net;
-use isakmp::esp::{EspCodec, EspEncapType};
+use ipsec_ike::esp::{EspCodec, EspEncapType};
 use jiff::Timestamp;
 use tokio::time::MissedTickBehavior;
 use tokio_util::task::AbortOnDropHandle;

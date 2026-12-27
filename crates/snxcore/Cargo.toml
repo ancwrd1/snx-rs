@@ -13,8 +13,8 @@ publish.workspace = true
 [lints]
 workspace = true
 
-[dependencies.isakmp]
-git = "https://github.com/ancwrd1/isakmp.git"
+[dependencies.ipsec-ike]
+version = "0.3"
 features = ["ikev1", "tcpt"]
 
 [dependencies.i18n]
@@ -98,5 +98,5 @@ tempfile = "3"
 tokio = { version = "1", features = ["test-util"] }
 
 [features]
-vendored-openssl = ["openssl/vendored", "isakmp/vendored-openssl"]
+vendored-openssl = ["openssl/vendored", "ipsec-ike/vendored-openssl"]
 vendored-sqlite = ["rusqlite/bundled"]

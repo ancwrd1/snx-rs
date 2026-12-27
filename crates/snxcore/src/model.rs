@@ -1,7 +1,7 @@
 use std::{borrow::Cow, fmt, net::Ipv4Addr, path::PathBuf, sync::Arc, time::Duration};
 
 use ipnet::Ipv4Net;
-use isakmp::{
+use ipsec_ike::{
     crypto::{CipherType, DigestType, IcvLength},
     ikev2::payload::TrafficSelector,
     model::EspCryptMaterial,

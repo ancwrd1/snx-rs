@@ -7,7 +7,7 @@ use std::{
 use anyhow::{Context, anyhow};
 use bytes::Bytes;
 use futures::channel::mpsc as packet_mpsc;
-use isakmp::{
+use ipsec_ike::{
     message::IsakmpMessageCodec,
     transport::{EspHandler, UdpTransport},
 };

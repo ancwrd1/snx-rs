@@ -3,7 +3,7 @@ use std::{
     sync::Arc,
 };
 
-use isakmp::{
+use ipsec_ike::{
     crypto::{CipherType, DigestType},
     model::{EspAuthentication, EspCryptMaterial},
 };
