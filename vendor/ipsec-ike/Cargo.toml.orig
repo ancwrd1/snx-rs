@@ -1,0 +1,105 @@
+[package]
+name = "ipsec-ike"
+version = "0.3.0"
+edition = "2024"
+rust-version = "1.88"
+authors = ["Dmitry Pankratov <dmitry@pankratov.net>"]
+description = "IKEv2 initiator and ESP data path for IPsec VPN gateways, with IKEv1 for Check Point"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/ancwrd1/ipsec-ike"
+readme = "README.md"
+keywords = ["ipsec", "ikev2", "ike", "vpn", "esp"]
+categories = ["network-programming", "cryptography"]
+include = ["/src", "/examples", "/README.md", "/CHANGELOG.md", "/LICENSE-*"]
+
+[package.metadata.docs.rs]
+features = ["esp", "ikev1", "pkcs11", "platform-verifier", "tcpt"]
+rustdoc-args = ["--cfg", "docsrs"]
+# the others would have to cross-compile OpenSSL
+targets = ["x86_64-unknown-linux-gnu"]
+
+[dependencies]
+bitflags = "2"
+bytes = { version = "1", features = ["serde"] }
+byteorder = "1"
+rand = "0.10"
+hex = "0.4"
+tokio = { version = "1", features = ["time", "net", "sync", "rt", "io-util" ] }
+tokio-util = { version = "0.7", features = ["codec"], optional = true }
+futures = { version = "0.3", optional = true }
+openssl = "0.10"
+async-trait = "0.1"
+tracing = "0.1"
+itertools = { version = "0.16", optional = true }
+cryptoki = { version = "0.12", optional = true }
+serde = { version = "1", features = ["rc", "derive"] }
+rmp-serde = "1"
+pnet_packet = { version = "0.35", optional = true }
+pnet_macros = { version = "0.35", optional = true }
+pnet_macros_support = { version = "0.35", optional = true }
+ipnet = { version = "2", optional = true }
+secrecy = "0.10"
+rustls = { version = "0.23", default-features = false, features = ["std"] }
+rustls-platform-verifier = { version = "0.7", optional = true }
+rustls-openssl = { version = "0.4", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = { version = "3", features = ["macos-12"] }
+
+[dev-dependencies]
+anyhow = "1"
+ipnet = "2"
+itertools = "0.16"
+socket2 = "0.6"
+opener = "0.9"
+secrecy = "0.10"
+regex = "1"
+tokio = { version = "1", features = ["full", "test-util"]}
+tracing-subscriber = {  version = "0.3" , features = ["env-filter"]}
+clap = { version = "4.6.7", features = ["derive"] }
+
+[features]
+default = ["esp", "pkcs11", "platform-verifier"]
+# ESP encapsulation in user space
+esp = ["dep:pnet_macros", "dep:pnet_macros_support", "dep:pnet_packet"]
+# IKEv1, for Check Point gateways only
+ikev1 = ["dep:ipnet", "dep:itertools"]
+# client certificates on PKCS#11 tokens
+pkcs11 = ["dep:cryptoki"]
+# validation of the gateway's certificate against the roots of the operating system
+platform-verifier = ["dep:rustls-platform-verifier"]
+# Check Point's TCP transport
+tcpt = ["dep:futures", "dep:tokio-util"]
+# builds OpenSSL from source
+vendored-openssl = ["openssl/vendored"]
+
+[[example]]
+name = "cp-ikev1"
+required-features = ["ikev1", "pkcs11", "tcpt"]
+
+[[example]]
+name = "cp-ikev2"
+required-features = ["pkcs11", "tcpt"]
+
+[[example]]
+name = "strongswan"
+required-features = ["esp"]
+
+[[test]]
+name = "pkcs11"
+required-features = ["pkcs11"]
+
+[[test]]
+name = "strongswan"
+required-features = ["esp"]
+
+[[test]]
+name = "test_ikev1_model"
+required-features = ["ikev1"]
+
+[[test]]
+name = "test_parse_mm"
+required-features = ["ikev1"]

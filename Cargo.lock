@@ -3321,8 +3321,6 @@ dependencies = [
 [[package]]
 name = "ipsec-ike"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "96fcf6e716da34607e8e59656e21e23f72b0bdf6e7e32aad4d6fa9cd3bf6fd69"
 dependencies = [
  "async-trait",
  "bitflags 2.13.2",

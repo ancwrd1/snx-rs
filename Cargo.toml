@@ -28,3 +28,6 @@ inherits = "release"
 strip = true
 lto = true
 codegen-units = 1
+
+[patch.crates-io]
+ipsec-ike = { path = "vendor/ipsec-ike" }
