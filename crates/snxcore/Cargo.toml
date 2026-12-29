@@ -14,7 +14,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies.ipsec-ike]
-version = "0.3"
+version = "0.4"
 features = ["ikev1", "tcpt"]
 
 [dependencies.i18n]
