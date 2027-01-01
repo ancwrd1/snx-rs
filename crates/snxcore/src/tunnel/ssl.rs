@@ -178,10 +178,12 @@ impl SslTunnel {
             data
         } else {
             // Use SLIM v1 for mobile access
+            // The official SNX client does not send client_type: some gateways apply different access rules when it is present
             ClientHello {
                 client_version: 1,
                 protocol_version: 1,
                 protocol_minor_version: Some(1),
+                optional: None,
                 ..data
             }
         }

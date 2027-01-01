@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - IKEv1: support for HMAC-SHA384 and HMAC-SHA512 in the IPsec ESP layer.
 
+## Fixed
+
+- Fixed mobile access authentication where the access to a subnet was blocked in some cases (#301).
+
 ## [6.9.1] - 2026-12-27
 
 ### Changed
